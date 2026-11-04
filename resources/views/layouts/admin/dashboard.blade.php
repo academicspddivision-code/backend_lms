@@ -65,7 +65,7 @@
             </div>
         @else
             @foreach($cardsSafe as $c)
-                <div class="col-md-4 col-lg-3 mb-3">
+                <div class="col-md-4 mb-3" style="flex: 0 0 20.83333%; max-width: 20%;">
                     <div class="card shadow-sm h-100" style="border-radius: 14px;">
                         <div class="card-body">
                             <div class="d-flex align-items-start justify-content-between">
@@ -77,10 +77,6 @@
                                         {{ isset($c['value']) ? number_format($c['value']) : '0' }}
                                     </div>
                                 </div>
-                                <span class="badge bg-label-primary">KPI</span>
-                            </div>
-                            <div class="mt-2">
-                                <small class="text-muted">Terupdate saat halaman dimuat</small>
                             </div>
                         </div>
                     </div>

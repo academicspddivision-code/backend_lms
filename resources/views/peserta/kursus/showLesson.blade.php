@@ -104,8 +104,7 @@
                                                         <div class="ratio ratio-16x9">
                                                             <iframe 
                                                                 src="{{ convertToEmbed($url) }}" 
-                                                                allowfullscreen 
-                                                                sandbox="allow-scripts allow-same-origin allow-presentation">
+                                                                allowfullscreen>
                                                             </iframe>
                                                         </div>
                                                     </div>
@@ -139,7 +138,8 @@
                                                         <div class="ratio ratio-16x9">
                                                             <iframe 
                                                                 src="{{ convertToPreview($file) }}" 
-                                                                sandbox="allow-scripts allow-same-origin allow-presentation">
+                                                                allowfullscreen
+                                                                sandbox="allow-scripts allow-same-origin allow-forms">
                                                             </iframe>
                                                         </div>
                                                     </div>

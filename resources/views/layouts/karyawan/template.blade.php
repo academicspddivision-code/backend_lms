@@ -14,7 +14,7 @@
     <link rel="icon" type="image/x-icon" sizes="16x16" href="{{ asset('asset/img/favicons/favicon.ico') }}">
     <link rel="shortcut icon" type="image/x-icon" href="{{ asset('asset/img/favicons/favicon.ico') }}">
     <link rel="icon" type="image/x-icon" href="{{ asset('assets/img/favicon/favicon.ico') }}" />
-    <link rel="manifest" href="{{ asset('asset/img/favicons/manifest.json') }}">
+    <link rel="manifest" href="{{ asset('asset/img/favicons/manifest.json') }}"> 
     <meta name="msapplication-TileImage" content="{{ asset('asset/img/favicons/favicon.ico') }}">
     <meta name="theme-color" content="#ffffff">
 

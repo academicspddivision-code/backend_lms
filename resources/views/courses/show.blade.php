@@ -11,28 +11,93 @@
             {{ session('info') }}
         </div>
     @endif
-    <h2>Detail Kursus</h2>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2>Detail Kursus</h2>
+        <span class="badge {{ $course->status == 'Aktif' ? 'bg-success' : 'bg-danger' }} fs-6">
+            {{ $course->status }}
+        </span>
+    </div>
+
     <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white py-3">
+            <h4 class="mb-0 text-primary fw-bold">{{ $course->nama_kelas }}</h4>
+            <small class="text-muted">ID: {{ $course->kode_unik ?? '-' }}</small>
+        </div>
         <div class="card-body">
-            <h3>{{ $course->nama_kelas }}</h3>
-            <p><strong>Kode Unik:</strong> {{ $course->kode_unik ?? 'Tidak Ada' }}</p>
-
-            <p><strong>Mentor Utama:</strong> {{ $course->mentor->name ?? 'Tidak Ada' }}</p>
-            <p><strong>Mentor Pengganti 1:</strong> {{ $course->mentor2->name ?? 'Tidak Ada' }}</p>
-            <p><strong>Mentor Pengganti 2:</strong> {{ $course->mentor3->name ?? 'Tidak Ada' }}</p>
-
-            <p><strong>Kategori:</strong> {{ $course->kategori->nama_kategori ?? 'Tidak Ada' }}</p>
-            <p><strong>Jenjang:</strong> {{ $course->jenjang->nama_jenjang ?? 'Tidak Ada' }}</p>
-            <p><strong>Kelas:</strong> {{ $course->kelas->nama ?? 'Tidak Ada' }}</p>
-            <p><strong>Program:</strong> {{ $course->program->nama_program ?? 'Tidak Ada' }}</p>
-            <p><strong>Sekolah:</strong> {{ $course->sekolah->nama_sekolah ?? 'Tidak Ada' }}</p>
-            <p><strong>Level:</strong> {{ $course->level }}</p>
-            <p><strong>Status:</strong> {{ $course->status }}</p>
-            <p><strong>Deskripsi:</strong> {{ $course->deskripsi ?? 'Tidak Ada' }}</p>
-            <p><strong>Waktu Mulai:</strong> {{ $course->waktu_mulai }}</p>
-            <p><strong>Waktu Akhir:</strong> {{ $course->waktu_akhir }}</p>
-            <p><strong>Harga:</strong> {{ $course->harga ?? 'Gratis' }}</p>
-            <p><strong>Jumlah Peserta:</strong> {{ $course->jumlah_peserta }}</p>
+            <div class="row">
+                <div class="col-md-6 border-end">
+                    <h6 class="text-muted text-uppercase small fw-bold mb-3">Informasi Mentor</h6>
+                    <div class="mb-2">
+                        <label class="text-muted d-block small">Mentor Utama</label>
+                        <span>{{ $course->mentor->name ?? '-' }}</span>
+                    </div>
+                    <div class="mb-2">
+                        <label class="text-muted d-block small">Mentor Pengganti 1</label>
+                        <span>{{ $course->mentor2->name ?? '-' }}</span>
+                    </div>
+                    <div class="mb-2">
+                        <label class="text-muted d-block small">Mentor Pengganti 2</label>
+                        <span>{{ $course->mentor3->name ?? '-' }}</span>
+                    </div>
+                    
+                    <h6 class="text-muted text-uppercase small fw-bold mt-4 mb-3">Institusi & Program</h6>
+                    <div class="mb-2">
+                        <label class="text-muted d-block small">Sekolah</label>
+                        <span>{{ $course->sekolah->nama_sekolah ?? '-' }}</span>
+                    </div>
+                    <div class="mb-2">
+                        <label class="text-muted d-block small">Program</label>
+                        <span>{{ $course->program->nama_program ?? '-' }}</span>
+                    </div>
+                </div>
+                
+                <div class="col-md-6">
+                    <h6 class="text-muted text-uppercase small fw-bold mb-3">Detail Kelas</h6>
+                    <div class="row mb-2">
+                        <div class="col-6">
+                            <label class="text-muted d-block small">Kategori</label>
+                            <span>{{ $course->kategori->nama_kategori ?? '-' }}</span>
+                        </div>
+                        <div class="col-6">
+                            <label class="text-muted d-block small">Level</label>
+                            <span>{{ $course->level }}</span>
+                        </div>
+                    </div>
+                    <div class="row mb-2">
+                        <div class="col-6">
+                            <label class="text-muted d-block small">Jenjang</label>
+                            <span>{{ $course->jenjang->nama_jenjang ?? '-' }}</span>
+                        </div>
+                        <div class="col-6">
+                            <label class="text-muted d-block small">Kelas</label>
+                            <span>{{ $course->kelas->nama ?? '-' }}</span>
+                        </div>
+                    </div>
+                    
+                    <h6 class="text-muted text-uppercase small fw-bold mt-4 mb-3">Waktu & Biaya</h6>
+                    <div class="mb-2">
+                        <label class="text-muted d-block small">Periode</label>
+                        <span>{{ \Carbon\Carbon::parse($course->waktu_mulai)->format('d M Y') }} - {{ \Carbon\Carbon::parse($course->waktu_akhir)->format('d M Y') }}</span>
+                    </div>
+                    <div class="row mb-2">
+                        <div class="col-6">
+                            <label class="text-muted d-block small">Harga</label>
+                            <span class="text-success fw-bold">{{ $course->harga ? 'Rp ' . number_format($course->harga, 0, ',', '.') : 'Gratis' }}</span>
+                        </div>
+                        <div class="col-6">
+                            <label class="text-muted d-block small">Kapasitas</label>
+                            <span>{{ $course->jumlah_peserta }} Peserta</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <hr>
+            
+            <div class="mt-3">
+                <h6 class="text-muted text-uppercase small fw-bold mb-2">Deskripsi</h6>
+                <p class="text-dark">{{ $course->deskripsi ?? 'Tidak ada deskripsi.' }}</p>
+            </div>
         </div>
     </div>
 
@@ -98,14 +163,16 @@
                                 </td>
                                 <td>
                                     <div class="d-flex gap-1">
-                                        <button type="button" class="btn btn-info btn-sm" data-bs-toggle="modal" data-bs-target="#editStatusModal-{{ $enrollment->id }}">
-                                            Edit
+                                        <button type="button" class="btn btn-info btn-sm" data-bs-toggle="modal" data-bs-target="#editStatusModal-{{ $enrollment->id }}" title="Edit Status">
+                                            <i class="fas fa-edit"></i>
                                         </button>
                                         
                                         <form action="{{ route('courses.participants.destroy', ['course' => $course->id, 'user' => $enrollment->user->id]) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus peserta ini?')">
                                             @csrf
                                             @method('DELETE')
-                                            <button class="btn btn-danger btn-sm">Hapus</button>
+                                            <button class="btn btn-danger btn-sm" title="Hapus">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
                                         </form>
                                     </div>
                                 </td>
@@ -169,8 +236,8 @@
                 <table class="table table-hover table-bordered">
                     <thead class="table-primary">
                         <tr>
-                            <th>#</th>
-                            <th>Pertemuan Ke</th>
+                            
+                            <th>Pertemuan</th>
                             <th>Judul</th>
                             <th>Tanggal Pelaksanaan</th>
                             <th>Jam Mulai</th>
@@ -181,7 +248,7 @@
                     <tbody>
                         @forelse ($course->meetings as $index => $meeting)
                             <tr>
-                                <td>{{ $index + 1 }}</td>
+                                
                                 <td>{{ $meeting->pertemuan }}</td>
                                 <td>{{ $meeting->judul }}</td>
                                 <td>{{ \Carbon\Carbon::parse($meeting->tanggal_pelaksanaan)->translatedFormat('l, d M Y') }}</td>
@@ -189,18 +256,22 @@
                                 <td>{{ $meeting->jam_selesai ? \Carbon\Carbon::parse($meeting->jam_selesai)->format('H:i') : '-' }}</td>
                                 <td>
                                     <div class="d-flex gap-1"> {{-- Mengelompokkan tombol aksi --}}
-                                        <a href="{{ route('meetings.edit', [$course->id, $meeting->id]) }}" class="btn btn-warning btn-sm">Edit</a>
+                                        <a href="{{ route('meetings.edit', [$course->id, $meeting->id]) }}" class="btn btn-warning btn-sm" title="Edit">
+                                            <i class="fas fa-edit"></i>
+                                        </a>
                                         
                                         @if(!empty($meeting->schedule_history))
-                                            <button type="button" class="btn btn-info btn-sm" data-bs-toggle="modal" data-bs-target="#historyModal-{{ $meeting->id }}">
-                                                Riwayat
+                                            <button type="button" class="btn btn-info btn-sm" data-bs-toggle="modal" data-bs-target="#historyModal-{{ $meeting->id }}" title="Riwayat">
+                                                <i class="fas fa-history"></i>
                                             </button>
                                         @endif
 
                                         <form action="{{ route('meetings.destroy', [$course->id, $meeting->id]) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus pertemuan ini?')">
                                             @csrf
                                             @method('DELETE')
-                                            <button class="btn btn-danger btn-sm">Hapus</button>
+                                            <button class="btn btn-danger btn-sm" title="Hapus">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
                                         </form>
                                     </div>
                                 </td>
@@ -359,13 +430,21 @@
                                 @endfor
                             </td>
                             <td>
-                                <a href="{{ route('courses.admin.editLesson', [$course->id, $lesson->id]) }}" class="btn btn-warning btn-sm">Edit</a>
-                                <a href="{{ route('courses.admin.showLesson', [$course->id, $lesson->id]) }}" class="btn btn-sm btn-info">Lihat</a>
-                                <form action="{{ route('courses.admin.deleteLesson', [$course->id, $lesson->id]) }}" method="POST" class="d-inline" onsubmit="return confirm('Yakin ingin menghapus?')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button class="btn btn-danger btn-sm">Hapus</button>
-                                </form>
+                                <div class="d-flex gap-1">
+                                    <a href="{{ route('courses.admin.editLesson', [$course->id, $lesson->id]) }}" class="btn btn-warning btn-sm" title="Edit">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    <a href="{{ route('courses.admin.showLesson', [$course->id, $lesson->id]) }}" class="btn btn-sm btn-info" title="Lihat">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <form action="{{ route('courses.admin.deleteLesson', [$course->id, $lesson->id]) }}" method="POST" class="m-0" onsubmit="return confirm('Yakin ingin menghapus?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button class="btn btn-danger btn-sm" title="Hapus">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     @endforeach

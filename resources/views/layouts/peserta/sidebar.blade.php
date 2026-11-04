@@ -42,10 +42,10 @@
             </a>
         </li>
 
-        <li class="menu-item {{ request()->routeIs('projects.peserta.index') ? 'active' : '' }}">
-            <a href="{{ route('projects.peserta.index') }}" class="menu-link">
-                <i class="menu-icon tf-icons bx bxs-briefcase-alt-2"></i>
-                <div data-i18n="Analytics">Project</div>
+        <li class="menu-item {{ request()->routeIs('peserta.kursus.materi-tugas') ? 'active' : '' }}">
+            <a href="{{ route('peserta.kursus.materi-tugas') }}" class="menu-link">
+                <i class="menu-icon tf-icons bx bxs-book-open"></i>
+                <div data-i18n="Analytics">Materi & Tugas</div>
             </a>
         </li>
         <li class="menu-item {{ request()->routeIs('peserta.eraport.*') ? 'active' : '' }}">

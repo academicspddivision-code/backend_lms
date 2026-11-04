@@ -7,7 +7,7 @@
 
     <div class="card mb-4 border-0 shadow-sm">
         <div class="card-header bg-light">
-            <h5 class="mb-0"><i class="fas fa-clipboard-list mr-2"></i>Daftar Tugas</h5>
+            <h5 class="mb-0"><i class="fas fa-clipboard-list mr-2"> </i>Daftar Tugas</h5>
         </div>
         <div class="card-body">
             <div class="table-responsive">
@@ -84,6 +84,15 @@
                                                 @if ($submission && $submission->file_submission)
                                                     <small class="text-muted d-block mt-1">File sebelumnya:
                                                         <a href="{{ asset('storage/'.$submission->file_submission) }}" target="_blank">Lihat</a>
+                                                    </small>
+                                                @endif
+                                            </div>
+                                            <div class="mb-3">
+                                                <label for="link_scratch" class="form-label">Link Scratch (opsional)</label>
+                                                <input type="url" name="link_scratch" class="form-control" placeholder="https://scratch.mit.edu/projects/..." value="{{ old('link_scratch', $submission->link_scratch ?? '') }}">
+                                                @if ($submission && $submission->link_scratch)
+                                                    <small class="text-muted d-block mt-1">Link sebelumnya:
+                                                        <a href="{{ $submission->link_scratch }}" target="_blank">Lihat</a>
                                                     </small>
                                                 @endif
                                             </div>

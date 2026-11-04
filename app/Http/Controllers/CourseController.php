@@ -25,45 +25,52 @@ class CourseController extends Controller
 {
     // Menampilkan daftar kursus
     public function index(Request $request)
-    {
-        $query = Course::with(['mentor', 'mentor2', 'mentor3', 'kategori', 'jenjang']); // Eager load mentor2 and mentor3
+{
+    $query = Course::with(['mentor', 'mentor2', 'mentor3', 'kategori', 'jenjang', 'sekolah']);
 
-        // Filter berdasarkan tab aktif/nonaktif + waktu_akhir
-        if ($request->tab === 'nonaktif') {
-            $query->where(function ($q) {
-                $q->where('status', '!=', 'Aktif')
-                ->orWhere('waktu_akhir', '<', Carbon::now());
-            });
-        } else {
-            // Default: kursus aktif dan belum lewat waktu_akhir
-            $query->where('status', 'Aktif')
-                ->where('waktu_akhir', '>=', Carbon::now());
-        }
-
-        // Filter berdasarkan pencarian nama kursus
-        if ($request->has('search') && $request->search != '') {
-            $query->where('nama_kelas', 'like', '%' . $request->search . '%');
-        }
-
-        // Filter berdasarkan status manual jika diisi dari dropdown (opsional)
-        if ($request->has('status') && $request->status != '') {
-            $query->where('status', $request->status);
-        }
-
-        $courses = $query->orderBy('created_at', 'desc')->paginate(10)->withQueryString();
-
-        $user = Auth::user();
-
-        if ($user->role_id === 1) {
-            return view('courses.index', compact('courses'));
-
-        } elseif ($user->role_id === 4 && $user->divisi === 'APD') {
-            return view('layouts.karyawan.kursus.index', compact('courses'));
-
-        } else {
-            abort(403, 'Akses dilarang.');
-        }
+    // Filter berdasarkan tab aktif/nonaktif + waktu_akhir
+    if ($request->tab === 'nonaktif') {
+        $query->where(function ($q) {
+            $q->where('status', '!=', 'Aktif')
+              ->orWhere('waktu_akhir', '<', Carbon::now());
+        });
+    } else {
+        // Default: kursus aktif dan belum lewat waktu_akhir
+        $query->where('status', 'Aktif')
+              ->where('waktu_akhir', '>=', Carbon::now());
     }
+
+    // Filter berdasarkan pencarian nama kursus
+    if ($request->filled('search')) {
+        $query->where('nama_kelas', 'like', '%' . $request->search . '%');
+    }
+
+    // 🔹 Filter berdasarkan sekolah (baru)
+    if ($request->filled('sekolah_id')) {
+        $query->where('sekolah_id', $request->sekolah_id);
+    }
+
+    // (Opsional) Filter berdasarkan status manual jika ada
+    if ($request->filled('status')) {
+        $query->where('status', $request->status);
+    }
+
+    $courses = $query->orderBy('created_at', 'desc')->paginate(10)->withQueryString();
+
+    // Ambil semua sekolah untuk dropdown filter
+    $sekolah = Sekolah::all();
+
+    $user = Auth::user();
+
+    if ($user->role_id === 1) {
+        return view('courses.index', compact('courses', 'sekolah'));
+    } elseif ($user->role_id === 4 && $user->divisi === 'APD') {
+        // Jika ingin menambahkan filter pada view APD, sesuaikan juga di view tersebut
+        return view('layouts.karyawan.kursus.index', compact('courses', 'sekolah'));
+    } else {
+        abort(403, 'Akses dilarang.');
+    }
+}
 
     // Menampilkan halaman pembuatan kursus
     public function create()

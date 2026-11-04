@@ -15,16 +15,29 @@
     </ul>
 
     <!-- Search and Filter Form -->
-    <form method="GET" action="{{ route('courses.index') }}" class="mb-4">
-        <div class="row">
-            <div class="col-md-4">
-                <input type="text" name="search" class="form-control" placeholder="Cari Nama Kursus" value="{{ request('search') }}">
-            </div>
-            <div class="col-md-2">
-                <button type="submit" class="btn btn-primary">Cari</button>
-            </div>
+<form method="GET" action="{{ route('courses.index') }}" class="mb-4">
+    <div class="row">
+        <div class="col-md-3">
+            <input type="text" name="search" class="form-control" placeholder="Cari Nama Kursus" value="{{ request('search') }}">
         </div>
-    </form>
+        <div class="col-md-3">
+            <select name="sekolah_id" class="form-control">
+                <option value="">-- Semua Sekolah --</option>
+                @foreach($sekolah as $s)
+                    <option value="{{ $s->id }}" {{ request('sekolah_id') == $s->id ? 'selected' : '' }}>
+                        {{ $s->nama_sekolah }}
+                    </option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-primary">Cari</button>
+            <a href="{{ route('courses.index') }}" class="btn btn-secondary">Reset</a>
+        </div>
+    </div>
+    {{-- Sembunyikan parameter tab agar tetap tersimpan --}}
+    <input type="hidden" name="tab" value="{{ request('tab', 'aktif') }}">
+</form>
 
     <a href="{{ route('courses.create') }}" class="btn btn-primary mb-3">Tambah Kursus</a>
 
@@ -59,21 +72,31 @@
                     </span>
                 </td>
                 <td>
-                    <a href="{{ route('courses.show', $course->id) }}" class="btn btn-info btn-sm">Lihat</a>
-                    <a href="{{ route('courses.edit', $course->id) }}" class="btn btn-warning btn-sm">Edit</a>
-                    
-                    @if($course->trashed())
-                        <form action="{{ route('courses.restore', $course->id) }}" method="POST" class="d-inline">
-                            @csrf
-                            <button type="submit" class="btn btn-success btn-sm">Pulihkan</button>
-                        </form>
-                    @else
-                        <form action="{{ route('courses.destroy', $course->id) }}" method="POST" class="d-inline">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
-                        </form>
-                    @endif
+                    <div class="d-flex gap-1">
+                        <a href="{{ route('courses.show', $course->id) }}" class="btn btn-info btn-sm" title="Lihat">
+                            <i class="fas fa-eye"></i>
+                        </a>
+                        <a href="{{ route('courses.edit', $course->id) }}" class="btn btn-warning btn-sm" title="Edit">
+                            <i class="fas fa-edit"></i>
+                        </a>
+                        
+                        @if($course->trashed())
+                            <form action="{{ route('courses.restore', $course->id) }}" method="POST" class="m-0">
+                                @csrf
+                                <button type="submit" class="btn btn-success btn-sm" title="Pulihkan">
+                                    <i class="fas fa-undo"></i>
+                                </button>
+                            </form>
+                        @else
+                            <form action="{{ route('courses.destroy', $course->id) }}" method="POST" class="m-0" onsubmit="return confirm('Yakin ingin menghapus?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="btn btn-danger btn-sm" title="Hapus">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </form>
+                        @endif
+                    </div>
                 </td>
             </tr>
             @endforeach

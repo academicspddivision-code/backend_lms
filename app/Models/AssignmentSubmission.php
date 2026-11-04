@@ -13,6 +13,7 @@ class AssignmentSubmission extends Model
         'assignment_id',
         'user_id',
         'file_submission',
+        'link_scratch',
         'catatan',
         'nilai',
         'feedback',

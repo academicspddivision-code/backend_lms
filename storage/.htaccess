@@ -1,0 +1,21 @@
+# .htaccess ini untuk antisipasi attacker pada bagian upload file
+
+# bagian ini untuk off engine PHP agar file PHP tidak di eksekusi oleh system
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php8.c>
+    php_flag engine off
+</IfModule>
+
+# bagian ini blokir SEMUA file secara default
+<Files *>
+    Order Allow,Deny
+    Deny from all
+</Files>
+
+# bagian ini Izinkan AKSES hanya untuk ekstensi gambar dan dokumen
+<FilesMatch "\.(jpg|jpeg|png|gif|webp|svg|pdf|doc|docx|xls|xlsx)$">
+    Order Deny,Allow
+    Allow from all
+</FilesMatch>

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Pelatihan Guru Koding & KA Jenjang PAUD – Anagata Academy (CodingMU)</title>
+    <title>Pelatihan Guru Koding & KA Jenjang PAUD – Anagata Academy (CodingMu)</title>
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/css/bootstrap.min.css"
       rel="stylesheet"
@@ -174,7 +174,7 @@
         <div class="row align-items-center">
           <div class="col-lg-6 mb-5 mb-lg-0">
             <h1 class="fw-bold display-4 mb-3">
-              Anagata Academy <strong class="text-orange">(CodingMU)</strong>
+              Anagata Academy <strong class="text-orange">(CodingMu)</strong>
             </h1>
             <p class="fs-5 text-muted">
               Anagata Academy adalah Lembaga Kursus dan Pelatihan (LKP) berizin
@@ -464,7 +464,7 @@
             </p>
             <div class="mt-4">
               <h1 class="display-4 fw-bold">1,200+</h1>
-              <p class="fs-5">Kreator CodingMU di seluruh Indonesia</p>
+              <p class="fs-5">Kreator CodingMu di seluruh Indonesia</p>
             </div>
           </div>
           <div class="col-lg-6">
@@ -553,7 +553,7 @@
           <h2 class="fw-bold fs-1 text-orange">Lokasi Kegiatan</h2>
           <p class="fs-5 text-muted mt-3">
             Pelatihan didampingi oleh fasilitator profesional dari
-            <strong>Anagata Academy (CodingMU)</strong> yang berpengalaman dalam
+            <strong>Anagata Academy (CodingMu)</strong> yang berpengalaman dalam
             dunia pendidikan dan teknologi.
           </p>
           <div class="table-container mt-4 mx-auto" style="max-width: 900px">
@@ -594,7 +594,7 @@
               Email: info@anagataacademy.com
             </p>
             <p class="text-white-50 mb-1">
-              Telepon: +62 812-3456-7890
+              Telepon: +62 85111217896
             </p>
           </div>
         </div>

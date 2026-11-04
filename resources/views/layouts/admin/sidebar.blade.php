@@ -49,12 +49,12 @@
                     </li>
                     <li class="menu-item {{ request()->routeIs('admin.semester_promote.*') ? 'active' : '' }}">
                         <a href="{{ route('admin.semester_promote.index') }}" class="menu-link">
-                            <div data-i18n="Account">Promote Semester</div>
+                            <div data-i18n="Account">Kenaikan Kelas/Semester</div>
                         </a>
                     </li>
                     <li class="menu-item {{ request()->routeIs('admin.semester_snapshot.*') ? 'active' : '' }}">
                         <a href="{{ route('admin.semester_snapshot.index') }}" class="menu-link">
-                            <div data-i18n="Account">Bootstrap Snapshot Peserta</div>
+                            <div data-i18n="Account">Pemindahan Semester Peserta</div>
                         </a>
                     </li>
                     <li class="menu-item {{ request()->routeIs('kategori.*') ? 'active' : '' }}">

@@ -68,7 +68,6 @@
                             <th scope="col">Kategori</th>
                             <th scope="col">Mentor</th>
                             <th scope="col" style="width: 10%;">Status</th>
-                            <th scope="col" style="width: 15%;">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -83,13 +82,6 @@
                                     <span class="badge bg-success py-2 px-3 fw-semibold">Aktif</span>
                                 @else
                                     <span class="badge bg-danger py-2 px-3 fw-semibold">Tidak Aktif</span>
-                                @endif
-                            </td>
-                            <td>
-                                @if ($course->status == 'Aktif')
-                                    <a href="{{ route('peserta.kursus.overview', $course->id) }}" class="btn btn-info btn-sm text-white"><i class="bi bi-eye me-1"></i> Lihat</a>
-                                @else
-                                    <span class="text-muted small">Kursus Terkunci</span>
                                 @endif
                             </td>
                         </tr>
@@ -115,15 +107,6 @@
                                         <span class="badge bg-danger py-1 px-2 fw-semibold">Tidak Aktif</span>
                                     @endif
                                 </p>
-                                <div class="text-end">
-                                    @if ($course->status == 'Aktif')
-                                        <a href="{{ route('peserta.kursus.overview', $course->id) }}" class="btn btn-info btn-sm text-white">
-                                            <i class="bi bi-eye me-1"></i> Lihat Detail
-                                        </a>
-                                    @else
-                                        <span class="text-muted small">Kursus Terkunci</span>
-                                    @endif
-                                </div>
                             </div>
                         </div>
                     </div>

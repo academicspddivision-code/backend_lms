@@ -1,0 +1,11 @@
+NOTE FOR DEVELOPMENT RUANGANAGATA.ID
+- UI dan logika verifikasi akun di rubah
+- perubahan UI pada page data kursus
+- normalisasi database/mengubah schema database + migration data
+- GET biodata user perlu diperbaiki
+- import data peserta/murid melalui csv perlu di tambahkan sekolah_id
+- seluruh style table harus sama semua (reusable component)
+- style filterisasi pada seluruh page perlu diperbaiki
+- dokumen sekolah perlu di perbaiki style page-nya
+- tampilan page data kursus (/course/create) perlu diperbaiki stylingnya
+- tampilan import user pada page data pengguna perlu diperbaiki stylingnya

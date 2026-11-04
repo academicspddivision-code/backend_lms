@@ -1,0 +1,24 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Redirect asset, assets, storage, and koding_ka25 requests to public folder
+    RewriteCond %{REQUEST_URI} ^/(asset|assets|storage|koding_ka25)/
+    RewriteRule ^(asset|assets|storage|koding_ka25)/(.*)$ public/$1/$2 [L]
+
+    # Redirect all other requests to public/index.php
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ public/index.php [L]
+</IfModule>
+
+# Set default file
+DirectoryIndex public/index.php
+
+# Optional PHP upload limit
+php_value upload_max_filesize 30M
+php_value post_max_size 30M
+
+# DO NOT REMOVE THIS LINE AND THE LINES BELOW IPDENYID:MiyCRmIRea
+deny from 152.32.188.114
+# DO NOT REMOVE THIS LINE AND THE LINES ABOVE MiyCRmIRea:IPDENYID
+

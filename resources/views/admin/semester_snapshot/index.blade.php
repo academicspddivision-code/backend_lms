@@ -5,10 +5,10 @@
 
   <div class="d-flex align-items-center justify-content-between mb-3">
     <div>
-      <h4 class="mb-0">Bootstrap Snapshot Peserta</h4>
+      <h4 class="mb-0">Pemindahan Semester Peserta</h4>
       <small class="text-muted">
-        Mengecek peserta baru yang belum punya record di <code>student_semesters</code> untuk semester tertentu,
-        lalu menambahkan snapshot agar siap dipromote bareng-bareng.
+        Mengecek peserta baru yang belum terdaftar di <code>student_semesters</code> untuk semester tertentu,
+        lalu mendaftarkan peserta agar siap dipromosikan bersama-sama.
       </small>
     </div>
   </div>
@@ -27,7 +27,8 @@
             <select name="semester_id" class="form-select" required>
               @foreach($semesters as $s)
                 <option value="{{ $s->id }}" {{ ($activeSemesterId == $s->id) ? 'selected' : '' }}>
-                  {{ $s->name ?? ('Semester ID: '.$s->id) }} (ID: {{ $s->id }}) {{ !empty($s->is_active) ? '— aktif' : '' }}
+                  {{ $s->name }} - {{ $s->year }}
+                  {!! !empty($s->is_active) ? ' <span class="badge bg-success">aktif</span>' : '' !!}
                 </option>
               @endforeach
             </select>
@@ -67,7 +68,7 @@
     <div class="row g-3 mb-3">
       <div class="col-md-4">
         <div class="card"><div class="card-body">
-          <div class="text-muted">Peserta belum punya snapshot</div>
+          <div class="text-muted">Peserta belum terdaftar di semester ini</div>
           <div class="h4 mb-0">{{ $check['total_missing'] ?? 0 }}</div>
         </div></div>
       </div>
@@ -82,17 +83,17 @@
 
           <div class="d-flex flex-wrap gap-2 mb-3">
             <button class="btn btn-success" type="submit" name="mode" value="selected"
-              onclick="return confirm('Tambahkan snapshot untuk peserta yang dicentang?');">
-              Tambahkan Snapshot (yang dicentang)
+              onclick="return confirm('Daftarkan peserta yang dicentang ke semester ini?');">
+              Daftarkan Peserta (yang dicentang)
             </button>
 
             <button class="btn btn-outline-success" type="submit" name="mode" value="all"
-              onclick="return confirm('Tambahkan snapshot untuk SEMUA hasil cek?');">
-              Tambahkan Snapshot (semua hasil cek)
+              onclick="return confirm('Daftarkan SEMUA peserta hasil cek ke semester ini?');">
+              Daftarkan Semua Peserta
             </button>
 
             <small class="text-muted d-block ms-2">
-              Yang sudah punya snapshot semester ini tidak akan dimasukkan lagi.
+              Yang sudah terdaftar di semester ini tidak akan didaftarkan ulang.
             </small>
           </div>
 
@@ -104,8 +105,7 @@
                   <th>Peserta</th>
                   <th>Sekolah</th>
                   <th>Jenjang</th>
-                  <th>Kelas (dari Users)</th>
-                  <th>Created</th>
+                  <th>Kelas</th>
                 </tr>
               </thead>
               <tbody>
@@ -128,14 +128,11 @@
                       <div class="fw-semibold">{{ $r->kelas_nama ?? '-' }}</div>
                       <small class="text-muted">ID: {{ $r->kelas_id ?? '-' }}</small>
                     </td>
-                    <td>
-                      <small class="text-muted">{{ $r->created_at ?? '-' }}</small>
-                    </td>
                   </tr>
                 @empty
                   <tr>
-                    <td colspan="6" class="text-center text-muted">
-                      Tidak ada peserta yang missing snapshot (sudah aman).
+                    <td colspan="5" class="text-center text-muted">
+                      Semua peserta sudah terdaftar di semester ini.
                     </td>
                   </tr>
                 @endforelse

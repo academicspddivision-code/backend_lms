@@ -5,11 +5,11 @@
 
   <div class="d-flex align-items-center justify-content-between mb-3">
     <div>
-      <h4 class="mb-0">Promote Semester (Naik Kelas Massal)</h4>
+      <h4 class="mb-0">Kenaikan Kelas/Semester</h4>
       <small class="text-muted">
         Semester aktif: <b>{{ $activeSemesterId ?? '-' }}</b>
         @if($activeCount !== null)
-          | Snapshot peserta aktif (semester aktif): <b>{{ $activeCount }}</b>
+          | Peserta aktif semester ini:: <b>{{ $activeCount }}</b>
         @endif
       </small>
     </div>
@@ -36,15 +36,14 @@
             <select name="from_semester_id" class="form-select" required>
               @foreach($semesters as $s)
                 @php $cnt = $snapshotCounts[$s->id] ?? 0; @endphp
-                <option value="{{ $s->id }}">
-                  {{ $s->name ?? ('Semester ID: '.$s->id) }}
-                  (ID: {{ $s->id }})
-                  — Snapshot: {{ $cnt }}
-                  {{ !empty($s->is_active) ? '— aktif' : '' }}
-                </option>
+                  <option value="{{ $s->id }}">
+                    {{ $s->name }} - {{ $s->year }}
+                    @if(!empty($s->is_active)) <span class="badge bg-success">aktif</span> @endif
+                    — Peserta: {{ $snapshotCounts[$s->id] ?? 0 }}
+                  </option>
               @endforeach
             </select>
-            <small class="text-muted">Tips: pilih semester asal yang snapshot-nya sudah penuh.</small>
+            <small class="text-muted">Pilih semester asal yang data pesertanya sudah lengkap.</small>
           </div>
 
           <div class="col-md-4">
@@ -53,13 +52,12 @@
               @foreach($semesters as $s)
                 @php $cnt = $snapshotCounts[$s->id] ?? 0; @endphp
                 <option value="{{ $s->id }}">
-                  {{ $s->name ?? ('Semester ID: '.$s->id) }}
-                  (ID: {{ $s->id }})
-                  — Snapshot: {{ $cnt }}
+                  {{ $s->name }} - {{ $s->year }}
+                  — Peserta: {{ $cnt }}
                 </option>
               @endforeach
             </select>
-            <small class="text-muted">Semester tujuan akan dibuat/diupdate snapshot-nya.</small>
+            <small class="text-muted">Semester tujuan terisi dengan data peserta dari semester asal.</small>
           </div>
 
           <div class="col-md-4">

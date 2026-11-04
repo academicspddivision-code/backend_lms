@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Pelatihan Guru Koding & KA – Anagata Academy (CodingMU)</title>
+    <title>Pelatihan Guru Koding & KA – Anagata Academy (CodingMu)</title>
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/css/bootstrap.min.css"
       rel="stylesheet"
@@ -12,6 +12,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
     
     <!-- Structured Data for Koding KA25 Program -->
+    @verbatim
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -20,7 +21,7 @@
       "description": "Program pelatihan digital dan pengembangan bakat untuk guru di Indonesia, mencakup dasar-dasar coding dan kecerdasan artifisial (AI)",
       "provider": {
         "@type": "Organization",
-        "name": "Anagata Academy (CodingMU)",
+        "name": "Anagata Academy (CodingMu)",
         "sameAs": "https://www.ruanganagata.id"
       },
       "offers": {
@@ -47,6 +48,7 @@
       ]
     }
     </script>
+    @endverbatim
   </head>
   <body>
     <!-- Navbar -->
@@ -93,7 +95,7 @@
           <!-- Kolom Teks -->
           <div class="col-lg-6 mb-5 mb-lg-0">
             <h1 class="fw-bold display-4 mb-3">
-              Anagata Academy <strong>(CodingMU)</strong> 
+              Anagata Academy <strong>(CodingMu)</strong> 
             </h1>
             <p class="fs-5 text-muted">
               Anagata Academy adalah Lembaga Kursus dan Pelatihan (LKP) berizin resmi yang memberikan pelatihan digital dan pengembangan bakat serta kemampuan sumber daya manusia Indonesia.
@@ -350,7 +352,7 @@
             </p>
             <div class="mt-4">
               <h1 class="display-4 fw-bold">1,200+</h1>
-              <p class="fs-5">Kreator CodingMU di seluruh Indonesia</p>
+              <p class="fs-5">Kreator CodingMu di seluruh Indonesia</p>
             </div>
           </div>
           <div class="col-lg-6">
@@ -414,7 +416,7 @@
         <div class="row mb-4">
             <h2 class="text-primary fw-bold fs-1">Fasilitator Kami</h2>
             <p class="fs-5 text-muted">
-              Pelatihan ini didampingi oleh fasilitator profesional dari Anagata Academy (CodingMU), yang terdiri dari <strong>tim ahli di bidang teknologi, pendidikan, dan pengembangan kurikulum digital</strong>. Para fasilitator merupakan praktisi dan edukator yang telah berpengalaman luas dalam mengajar coding kepada berbagai jenjang pendidikan, mulai dari anak-anak hingga pendidik profesional. Dengan latar belakang sebagai pengembang, instruktur, dan perancang program pembelajaran interaktif, tim ini menggabungkan pendekatan pedagogis modern dengan penguasaan teknis untuk memastikan proses pelatihan berjalan efektif, aplikatif, dan menyenangkan.
+              Pelatihan ini didampingi oleh fasilitator profesional dari Anagata Academy (CodingMu), yang terdiri dari <strong>tim ahli di bidang teknologi, pendidikan, dan pengembangan kurikulum digital</strong>. Para fasilitator merupakan praktisi dan edukator yang telah berpengalaman luas dalam mengajar coding kepada berbagai jenjang pendidikan, mulai dari anak-anak hingga pendidik profesional. Dengan latar belakang sebagai pengembang, instruktur, dan perancang program pembelajaran interaktif, tim ini menggabungkan pendekatan pedagogis modern dengan penguasaan teknis untuk memastikan proses pelatihan berjalan efektif, aplikatif, dan menyenangkan.
             </p>
           </div>
       </div>
@@ -444,7 +446,7 @@
           <h2 class="text-primary fw-bold fs-1">Lokasi kegiatan</h2>
           <p class="fs-5 text-muted">
             Pelatihan didampingi oleh fasilitator profesional dari 
-            <strong>Anagata Academy (CodingMU)</strong> yang berpengalaman dalam dunia pendidikan dan teknologi.
+            <strong>Anagata Academy (CodingMu)</strong> yang berpengalaman dalam dunia pendidikan dan teknologi.
           </p>
           <div class="table-container mt-4">
             <table class="table table-bordered table-striped" id="lokasiTable">
@@ -463,13 +465,13 @@
     </section>
 
     <!-- Section 1: Judul -->
+    <!-- 
     <section class="py-5 bg-light">
       <div class="container">
         <div class="row mb-4 text-center">
           <h2 class="text-primary fw-bold fs-1">Admin Wilayah</h2>
         </div>
 
-        <!-- Tabel Wilayah Admin -->
         <div id="tabel-admin" class="table-responsive">
           <table class="table table-bordered table-hover table-striped align-middle text-center bg-white shadow-sm">
             <thead class="table-primary">
@@ -495,7 +497,8 @@
           </table>
         </div>
       </div>
-    </section>
+    </section>  -->
+    
 
 
     <script>
@@ -510,7 +513,7 @@
           { "provinsi": "D.I Yogyakarta", "kabupaten": "Kab Bantul", "jenjang": "SD" },
           { "provinsi": "D.I Yogyakarta", "kabupaten": "Kab Bantul", "jenjang": "SMP" },
           { "provinsi": "D.I Yogyakarta", "kabupaten": "Kab. Kulon Progo", "jenjang": "SMA/K" },
-
+          
           { "provinsi": "D.K.I Jakarta", "kabupaten": "Jakarta Selatan", "jenjang": "SMP" },
 
           { "provinsi": "Jawa Barat", "kabupaten": "Kab. Bogor", "jenjang": "SD" },
@@ -521,7 +524,7 @@
           { "provinsi": "Jawa Barat", "kabupaten": "Kab. Karawang", "jenjang": "SMA/K" },
 
           { "provinsi": "Jawa Tengah", "kabupaten": "Kab. Wonosobo", "jenjang": "SD" },
-          { "provinsi": "Jawa Tengah", "kabupaten": "Kab. Wonosobo", "jenjang": "SMP" },,
+          { "provinsi": "Jawa Tengah", "kabupaten": "Kab. Wonosobo", "jenjang": "SMP" },
           { "provinsi": "Jawa Tengah", "kabupaten": "Kab. Wonosobo", "jenjang": "SMA/K" },
           { "provinsi": "Jawa Tengah", "kabupaten": "Kota Salatiga", "jenjang": "SMA/K" },
 
@@ -560,15 +563,17 @@
 
       const tbody = document.querySelector("#lokasiTable tbody");
 
-      lokasiData.forEach(item => {
-        const row = document.createElement("tr");
-        row.innerHTML = `
-          <td>${item.provinsi}</td>
-          <td>${item.kabupaten}</td>
-          <td>${item.jenjang}</td>
-        `;
-        tbody.appendChild(row);
-      });
+if (tbody) {
+  lokasiData.forEach(item => {
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${item.provinsi}</td>
+      <td>${item.kabupaten}</td>
+      <td>${item.jenjang}</td>
+    `;
+    tbody.appendChild(row);
+  });
+}
     </script>
 
 

@@ -51,6 +51,27 @@ class KursusController extends Controller
     }
 
     /**
+     * Menampilkan halaman Materi & Tugas (tab overview/materi/tugas/project untuk semua kursus aktif peserta).
+     *
+     * @param  string  $tab
+     * @return \Illuminate\View\View
+     */
+    public function materiTugas($tab = 'overview')
+    {
+        $user = Auth::user();
+
+        $courses = Course::with(['kategori', 'jenjang', 'lessons.meeting', 'meetings', 'assignments.submissions', 'projects.user'])
+                        ->whereHas('enrollments', function ($q) use ($user) {
+                            $q->where('user_id', $user->id)
+                              ->where('status', 'aktif');
+                        })
+                        ->where('status', 'Aktif')
+                        ->get();
+
+        return view('peserta.materi-tugas', compact('courses', 'tab'));
+    }
+
+    /**
      * Menampilkan daftar pertemuan (meetings) untuk kursus tertentu.
      *
      * @param  int  $courseId

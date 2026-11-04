@@ -221,4 +221,12 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->hasMany(Score::class, 'peserta_id');
     }
+
+    /**
+     * Relasi ke StudentScratchCredentials
+     */
+    public function scratchCredentials()
+    {
+        return $this->hasOne(StudentScratchCredentials::class);
+    }
 }

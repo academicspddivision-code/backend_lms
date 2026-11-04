@@ -7,6 +7,9 @@
             <i class="bi bi-people-fill text-primary me-2"></i>Daftar Pengguna
         </h2>
         <div class="d-flex justify-content-end mb-3">
+            <a href="{{ route('admin.users.scratch.bulk') }}" class="btn btn-info me-2">
+                <i class="bi bi-plus-circle me-1"></i> Tambah Akun Scratch
+            </a>
             <a href="{{ route('users.create') }}" class="btn btn-primary me-2">Tambah User</a>
             <a href="{{ route('users.import.form') }}" class="btn btn-success">Import Users</a>
         </div>

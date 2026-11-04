@@ -281,6 +281,9 @@ Route::middleware(['throttle:100,1'])->group(function() {
 
     // Peserta Course Routes
     Route::middleware(['auth', PesertaMiddleware::class])->prefix('peserta/kursus')->name('peserta.kursus.')->group(function () {
+        Route::get('/materi-tugas/{tab?}', [\App\Http\Controllers\Peserta\KursusController::class, 'materiTugas'])
+            ->whereIn('tab', ['overview', 'meetings', 'assignments', 'projects'])
+            ->name('materi-tugas');
         Route::get('/{course}/overview', [\App\Http\Controllers\Peserta\KursusController::class, 'overview'])->name('overview');
         Route::get('/{course}/meetings', [\App\Http\Controllers\Peserta\KursusController::class, 'meetings'])->name('meetings');
         Route::get('/{course}/assignments', [\App\Http\Controllers\Peserta\KursusController::class, 'assignments'])->name('assignments');
@@ -307,6 +310,8 @@ Route::middleware(['throttle:100,1'])->group(function() {
         ->prefix('admin')
         ->name('admin.')
         ->group(function () {
+            Route::get('/users/scratch-bulk', [UserController::class, 'scratchBulkForm'])->name('users.scratch.bulk');
+            Route::post('/users/scratch-bulk', [UserController::class, 'scratchBulkStore'])->name('users.scratch.bulk.store');
             Route::resource('users', UserController::class);
 
             // Sekolah Management

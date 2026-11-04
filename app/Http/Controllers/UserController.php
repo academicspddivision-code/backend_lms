@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\DB;
 use App\Models\Role;
 use App\Models\Jenjang;
 use App\Models\Kelas;
+use App\Models\Sekolah;
+use App\Models\StudentScratchCredentials;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -143,7 +145,7 @@ class UserController extends Controller
      */
     public function edit($id)
     {
-        $user = User::findOrFail($id);
+        $user = User::with('scratchCredentials')->findOrFail($id);
         $roles = Role::all();
         $jenjangs = Jenjang::all();
         $kelas = Kelas::all();
@@ -203,6 +205,18 @@ class UserController extends Controller
 
         $user->update($updateData);
 
+        // Handle scratch credentials for Peserta (role_id == 3)
+        if ($request->role_id == 3 && ($request->scratch_username || $request->scratch_password)) {
+            $user->scratchCredentials()->updateOrCreate(
+                ['user_id' => $user->id],
+                [
+                    'scratch_username' => $request->scratch_username,
+                    'scratch_password' => $request->scratch_password,
+                    'credentials_updated_at' => now(),
+                ]
+            );
+        }
+
         return redirect()->route('users.index')->with('success', 'Data pengguna berhasil diperbarui.');
     }
 
@@ -252,7 +266,12 @@ class UserController extends Controller
             ->orderBy('id')
             ->get(['id', 'nama', 'id_jenjang']);
 
-        return view('users.import', compact('roles', 'jenjangs', 'kelas'));
+        $sekolahs = Sekolah::query()
+            ->whereNull('deleted_at')
+            ->orderBy('id')
+            ->get(['id', 'nama_sekolah']);
+
+        return view('users.import', compact('roles', 'jenjangs', 'kelas', 'sekolahs'));
     }
 
     /**
@@ -305,6 +324,11 @@ class UserController extends Controller
                     }
                 }
             }
+
+            // ✅ cek optional columns
+            $hasScratchUsername = in_array('scratch_username', $header);
+            $hasScratchPassword = in_array('scratch_password', $header);
+            $hasSekolahId = in_array('sekolah_id', $header);
 
             $now = now();
             $adminId = Auth::id();
@@ -375,12 +399,34 @@ class UserController extends Controller
                     $kelasId   = (is_numeric($kelasIdRaw) && (int)$kelasIdRaw > 0) ? (int)$kelasIdRaw : null;
                 }
 
+                // Extract Scratch credentials if present
+                $scratchUsername = null;
+                $scratchPassword = null;
+                if ($hasScratchUsername) {
+                    $scratchUsername = trim((string)($userData['scratch_username'] ?? ''));
+                    $scratchUsername = $scratchUsername !== '' ? $scratchUsername : null;
+                }
+                if ($hasScratchPassword) {
+                    $scratchPassword = trim((string)($userData['scratch_password'] ?? ''));
+                    $scratchPassword = $scratchPassword !== '' ? $scratchPassword : null;
+                }
+
+                // Extract sekolah_id if present
+                $sekolahId = null;
+                if ($hasSekolahId) {
+                    $sekolahIdRaw = $userData['sekolah_id'] ?? null;
+                    $sekolahId = (is_numeric($sekolahIdRaw) && (int)$sekolahIdRaw > 0) ? (int)$sekolahIdRaw : null;
+                }
+
                 $rows[] = [
                     'name' => $name,
                     'email' => $email,
                     'password_raw' => $pass,
                     'jenjang_id' => $jenjangId,
                     'kelas_id' => $kelasId,
+                    'scratch_username' => $scratchUsername,
+                    'scratch_password' => $scratchPassword,
+                    'sekolah_id' => $sekolahId,
                 ];
 
                 $emails[] = strtolower($email);
@@ -421,6 +467,7 @@ class UserController extends Controller
                     'created_by' => $adminId,
                     'jenjang_id' => $r['jenjang_id'],
                     'kelas_id' => $r['kelas_id'],
+                    'sekolah_id' => $r['sekolah_id'],
 
                     // ✅ auto verified (biar tidak ke /verify-email)
                     'email_verified_at' => $now,
@@ -470,8 +517,35 @@ class UserController extends Controller
                 }
             }
 
+            // ✅ insert scratch credentials if present
+            $insertScratchCreds = [];
+            $emailToUserId = $newUsers->pluck('id', 'email')->toArray();
+            
+            foreach ($rows as $r) {
+                if ($r['scratch_username'] !== null || $r['scratch_password'] !== null) {
+                    $userId = $emailToUserId[strtolower($r['email'])] ?? null;
+                    if ($userId) {
+                        $insertScratchCreds[] = [
+                            'user_id' => $userId,
+                            'scratch_username' => $r['scratch_username'],
+                            'scratch_password' => $r['scratch_password'],
+                            'credentials_created_at' => $now,
+                            'credentials_updated_at' => $now,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                    }
+                }
+            }
+
+            if (!empty($insertScratchCreds)) {
+                foreach (array_chunk($insertScratchCreds, 500) as $chunk) {
+                    StudentScratchCredentials::insert($chunk);
+                }
+            }
+
             return redirect()->route('users.import.form')
-                ->with('success', count($insertUsers) . " user berhasil diimport. Biodata dibuat: " . count($insertBiodata));
+                ->with('success', count($insertUsers) . " user berhasil diimport. Biodata dibuat: " . count($insertBiodata) . ". Scratch credentials: " . count($insertScratchCreds));
 
         } catch (\Exception $e) {
             return redirect()->route('users.import.form')
@@ -506,5 +580,60 @@ class UserController extends Controller
         // dd($fresh->id, $fresh->email_verified_at, $fresh->verified_by_admin_at);
 
         return back()->with('success', 'Akun diverifikasi oleh Admin.');
+    }
+
+    public function scratchBulkForm(Request $request)
+    {
+        $sekolahs = Sekolah::all();
+        $jenjangs = Jenjang::all();
+        $kelas = Kelas::all();
+
+        // Hanya peserta (role_id 3) yang BELUM punya scratchCredentials
+        $query = User::where('role_id', 3)
+            ->whereDoesntHave('scratchCredentials')
+            ->with('kelas');
+
+        if ($request->sekolah_id) $query->where('sekolah_id', $request->sekolah_id);
+        if ($request->jenjang_id) $query->where('jenjang_id', $request->jenjang_id);
+        if ($request->kelas_id) $query->where('kelas_id', $request->kelas_id);
+
+        $users = $query->get();
+
+        return view('users.scratch_bulk', compact('users', 'sekolahs', 'jenjangs', 'kelas'));
+    }
+
+    public function scratchBulkStore(Request $request)
+    {
+        $usernames = $request->input('scratch_usernames', []);
+        $passwords = $request->input('scratch_passwords', []);
+        $selectedIds = explode(',', $request->input('selected_ids', ''));
+        $now = now();
+        $insertData = [];
+
+        foreach ($selectedIds as $userId) {
+            if (empty($userId)) continue;
+            
+            $username = $usernames[$userId] ?? null;
+            $password = $passwords[$userId] ?? null;
+
+            if (!empty($username) && !empty($password)) {
+                $insertData[] = [
+                    'user_id' => $userId,
+                    'scratch_username' => $username,
+                    'scratch_password' => $password,
+                    'credentials_created_at' => $now,
+                    'credentials_updated_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+        }
+
+        if (!empty($insertData)) {
+            StudentScratchCredentials::insert($insertData);
+            return redirect()->route('admin.users.index')->with('success', count($insertData) . ' Akun Scratch berhasil dibuat.');
+        }
+
+        return back()->with('error', 'Tidak ada data yang disimpan. Pastikan user di-checklist dan kolom terisi.');
     }
 }
