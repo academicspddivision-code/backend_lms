@@ -43,7 +43,8 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        // Back to the login page (React), so the next account can sign in right away
+        return redirect(config('lms.spa_default') ? '/app/login' : '/');
     }
 
     protected function authenticated(Request $request, $user)
@@ -53,6 +54,11 @@ class AuthenticatedSessionController extends Controller
         // ✅ Cek verifikasi email
         if (!$user->hasVerifiedEmail()) {
             return redirect()->route('verification.notice');
+        }
+
+        // Send Admin / Mentor / Peserta / Sekolah to the React SPA (config/lms.php)
+        if (config('lms.spa_default') && in_array((int) $user->role_id, \App\Http\Middleware\RedirectToSpaDashboard::SPA_ROLES, true)) {
+            return redirect('/app/dashboard');
         }
 
         if ($user->role_id == '1') // 1 = Admin

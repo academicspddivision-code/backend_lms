@@ -2,7 +2,8 @@
 <html>
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-    <title>Rekap Nilai {{ $course->nama_kelas }}</title>
+    {{-- PhpSpreadsheet uses <title> as the sheet name: max 31 chars, so keep it short. --}}
+    <title>Rekap Nilai</title>
 </head>
 <body>
     <h3>Rekap Nilai - {{ $course->nama_kelas }}</h3>

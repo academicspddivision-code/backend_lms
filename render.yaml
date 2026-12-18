@@ -1,0 +1,54 @@
+# Demo stack: Vercel (React SPA) -> Render (this Laravel API, Docker) -> TiDB Cloud Serverless (MySQL).
+# The SPA on Vercel proxies /api, /storage and the Blade pages here, so the browser only
+# ever talks to the Vercel domain and the session cookie stays first-party.
+services:
+  - type: web
+    name: ruang-anagata
+    runtime: docker
+    plan: free
+    region: singapore          # keep it next to TiDB (AWS ap-southeast-1)
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /up
+    envVars:
+      - key: APP_KEY
+        sync: false            # output of: php artisan key:generate --show
+      - key: APP_URL
+        sync: false            # the Vercel URL users open, e.g. https://redesign-lms.vercel.app
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: "false"
+      - key: LOG_CHANNEL
+        value: stderr
+      - key: RUN_MIGRATIONS
+        value: "true"
+
+      # TiDB Cloud Serverless (Connect -> "General" parameters)
+      - key: DB_CONNECTION
+        value: mysql
+      - key: DB_HOST
+        sync: false            # gateway01.ap-southeast-1.prod.aws.tidbcloud.com
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_DATABASE
+        sync: false            # a database you create in TiDB, e.g. lms_asn
+      - key: DB_USERNAME
+        sync: false            # looks like xxxxxxxx.root
+      - key: DB_PASSWORD
+        sync: false
+      - key: MYSQL_ATTR_SSL_CA # TiDB Serverless only accepts TLS connections
+        value: /etc/ssl/certs/ca-certificates.crt
+
+      # The container's files are wiped on each deploy/restart: keep state in the database.
+      - key: SESSION_DRIVER
+        value: database
+      - key: SESSION_SECURE_COOKIE
+        value: "true"
+      - key: CACHE_STORE
+        value: database
+      - key: QUEUE_CONNECTION
+        value: sync
+      - key: FILESYSTEM_DISK
+        value: local
+      - key: MAIL_MAILER
+        value: log

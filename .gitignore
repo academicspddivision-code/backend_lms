@@ -20,3 +20,6 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+/public/spa
+/public/spa.hot
+/frontend/node_modules

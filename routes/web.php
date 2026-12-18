@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\FaqController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\AdminMiddleware;
+use App\Http\Middleware\RedirectToSpaDashboard;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\KelasController;
 use App\Http\Controllers\ScoreController;
@@ -292,7 +293,7 @@ Route::middleware(['throttle:100,1'])->group(function() {
 
     Route::get('/dashboard', function () {
         return view('dashboard');
-    })->middleware(['auth', 'verified'])->name('dashboard');
+    })->middleware(['auth', 'verified', RedirectToSpaDashboard::class])->name('dashboard');
 
     Route::get('/admin/dashboard', [AdminController::class, 'index'])
     ->name('admin.dashboard')
@@ -396,7 +397,7 @@ Route::middleware(['throttle:100,1'])->group(function() {
 
     Route::get('/peserta/dashboard', [PesertaController::class, 'index'])
         ->name('peserta.dashboard')
-        ->middleware(['auth', 'verified', PesertaMiddleware::class]);
+        ->middleware(['auth', 'verified', PesertaMiddleware::class, RedirectToSpaDashboard::class]);
 
     /*Route::middleware(['web', PesertaMiddleware::class])
         ->prefix('layouts/peserta')
@@ -563,7 +564,7 @@ Route::middleware(['throttle:100,1'])->group(function() {
 
     Route::get('/mentor/dashboard', [MentorController::class, 'index'])
         ->name('mentor.dashboard')
-        ->middleware(MentorMiddleware::class);
+        ->middleware([MentorMiddleware::class, RedirectToSpaDashboard::class]);
 
         Route::middleware(['auth', MentorMiddleware::class])
         ->prefix('mentor')
@@ -646,7 +647,7 @@ Route::middleware(['throttle:100,1'])->group(function() {
 
     // Sekolah Routes
     Route::middleware(['auth', 'verified', SekolahMiddleware::class])->prefix('sekolah')->name('sekolah.')->group(function () {
-        Route::get('/dashboard', [SekolahController::class, 'index'])->name('dashboard');
+        Route::get('/dashboard', [SekolahController::class, 'index'])->middleware(RedirectToSpaDashboard::class)->name('dashboard');
         Route::get('/peserta', [SekolahController::class, 'peserta'])->name('peserta');
 
         // Mentor Notes Routes
@@ -843,3 +844,6 @@ Route::middleware(['throttle:100,1'])->group(function() {
 
     require __DIR__.'/auth.php';
 });
+
+// React SPA (frontend/) for Peserta, Mentor and Sekolah: /app/* pages + /api/v1/* JSON
+require __DIR__.'/spa.php';

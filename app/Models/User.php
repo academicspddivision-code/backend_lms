@@ -27,6 +27,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'surat_tugas', 'role_id', 'email_is_placeholder', 'email_verified_at', 'verified_by_admin_at','verified_by_admin_id',
         'created_by', 'updated_by','jenis_kelamin', 'pendidikan_terakhir', 
         'pekerjaan', 'media_sosial','sekolah_id', 'kelas_id', // Add sekolah_id and kelas_id to fillable array
+        'approval_status', 'approval_note', 'approved_by', 'approved_at', 'registration_data',
     ];
 
     /**
@@ -49,6 +50,8 @@ class User extends Authenticatable implements MustVerifyEmail
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'approved_at' => 'datetime',
+            'registration_data' => 'array',
         ];
     }
 
@@ -182,6 +185,24 @@ class User extends Authenticatable implements MustVerifyEmail
     public function sekolah()
     {
         return $this->belongsTo(Sekolah::class);
+    }
+
+    /** Admin approval (ACC). Rows created before the column existed default to 'approved'. */
+    public function isApproved(): bool
+    {
+        return ($this->approval_status ?? 'approved') === 'approved';
+    }
+
+    /** Message shown when a login is refused because of approval_status. */
+    public function approvalMessage(): ?string
+    {
+        return match ($this->approval_status ?? 'approved') {
+            'pending' => 'Akun Anda masih menunggu persetujuan Admin. Anda akan bisa login setelah akun disetujui.',
+            'rejected' => 'Pendaftaran akun Anda ditolak oleh Admin.'
+                .($this->approval_note ? ' Alasan: '.rtrim($this->approval_note, '. ').'.' : '')
+                .' Hubungi admin bila ada pertanyaan.',
+            default => null,
+        };
     }
 
     public function isVerified(): bool

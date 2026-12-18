@@ -1,0 +1,12 @@
+<?php
+
+return [
+    /*
+    | When true, the normal Blade login (/login) sends Peserta, Mentor and
+    | Sekolah users to the React dashboard (/app/dashboard) instead of their
+    | Blade dashboards (also /peserta|mentor|sekolah/dashboard redirect there;
+    | add ?legacy=1 to open the old one). Admin and Karyawan are not affected.
+    | Set LMS_SPA_DEFAULT=false to go back to the old Blade dashboards.
+    */
+    'spa_default' => (bool) env('LMS_SPA_DEFAULT', true),
+];

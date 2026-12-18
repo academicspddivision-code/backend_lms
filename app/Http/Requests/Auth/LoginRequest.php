@@ -50,6 +50,16 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+
+        // Self-registered accounts need admin approval (ACC) first. Checked after the
+        // password, so the message never tells a stranger whether an email exists.
+        $user = Auth::user();
+        if ($user && ! $user->isApproved()) {
+            $message = $user->approvalMessage();
+            Auth::guard('web')->logout();
+
+            throw new \App\Exceptions\AccountNotApprovedException($message);
+        }
     }
 
     /**

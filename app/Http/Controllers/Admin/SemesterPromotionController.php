@@ -352,7 +352,7 @@ class SemesterPromotionController extends Controller
                     $bindings[] = $row->sekolah_id !== null ? (int)$row->sekolah_id : null;
                     $bindings[] = $to;
                     $bindings[] = $row->jenjang_id !== null ? (int)$row->jenjang_id : null;
-                    $bindings[] = (int)$row->kelas_baru_id; // <-- pakai hasil logika kita
+                    $bindings[] = $row->kelas_baru_id !== null ? (int)$row->kelas_baru_id : null; // kelas kosong tetap NULL (kelas_id=0 melanggar FK)
                     $bindings[] = 'aktif';
                     $bindings[] = $now;
                     $bindings[] = $now;
