@@ -1,30 +1,20 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Redirect asset, assets, storage, and koding_ka25 requests to public folder
-    RewriteCond %{REQUEST_URI} ^/(asset|assets|storage|koding_ka25)/
-    RewriteRule ^(asset|assets|storage|koding_ka25)/(.*)$ public/$1/$2 [L]
+    # Laravel installed straight into public_html: send every request into public/.
+    # public/.htaccess then serves real files from public/ and routes the rest to
+    # index.php, so nothing outside public/ (.env, app/, config/, vendor/, ...) is
+    # ever served, while URLs such as /app/login still reach Laravel.
 
-    # The whole project sits in the web root on shared hosting: never serve the
-    # source, config or secrets directly (.env holds the DB password and APP_KEY).
-    RewriteRule ^\.(?!well-known/) - [F,L]
-    RewriteRule ^(composer\.(json|lock|phar)|package(-lock)?\.json|artisan|phpunit\.xml|README\.md|Dockerfile|render\.yaml|test_main_url\.php|.*\.(sql|log|sh|zip))$ - [F,L]
-    RewriteRule ^(app|bootstrap|config|database|resources|routes|tests|vendor|node_modules|conf|scripts|docs|deploy|internal|private|hrms|home|public_html|an\ tinker)(/|$) - [F,L]
+    # Let cPanel's AutoSSL / domain validation through.
+    RewriteRule ^\.well-known/ - [L]
 
-    # Redirect all other requests to public/index.php
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^ public/index.php [L]
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
 </IfModule>
 
-# Set default file
-DirectoryIndex public/index.php
-
-# Optional PHP upload limit
-php_value upload_max_filesize 30M
-php_value post_max_size 30M
+Options -Indexes
 
 # DO NOT REMOVE THIS LINE AND THE LINES BELOW IPDENYID:MiyCRmIRea
 deny from 152.32.188.114
 # DO NOT REMOVE THIS LINE AND THE LINES ABOVE MiyCRmIRea:IPDENYID
-
