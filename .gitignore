@@ -23,3 +23,4 @@ yarn-error.log
 /public/spa
 /public/spa.hot
 /frontend/node_modules
+/deploy/out

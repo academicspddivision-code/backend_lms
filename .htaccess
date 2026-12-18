@@ -5,6 +5,12 @@
     RewriteCond %{REQUEST_URI} ^/(asset|assets|storage|koding_ka25)/
     RewriteRule ^(asset|assets|storage|koding_ka25)/(.*)$ public/$1/$2 [L]
 
+    # The whole project sits in the web root on shared hosting: never serve the
+    # source, config or secrets directly (.env holds the DB password and APP_KEY).
+    RewriteRule ^\.(?!well-known/) - [F,L]
+    RewriteRule ^(composer\.(json|lock|phar)|package(-lock)?\.json|artisan|phpunit\.xml|README\.md|Dockerfile|render\.yaml|test_main_url\.php|.*\.(sql|log|sh|zip))$ - [F,L]
+    RewriteRule ^(app|bootstrap|config|database|resources|routes|tests|vendor|node_modules|conf|scripts|docs|deploy|internal|private|hrms|home|public_html|an\ tinker)(/|$) - [F,L]
+
     # Redirect all other requests to public/index.php
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
