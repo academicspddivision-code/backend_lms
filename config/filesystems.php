@@ -41,7 +41,9 @@ return [
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
-            'url' => env('APP_URL').'/storage',
+            // Relative by default: works on whatever host serves the app (localhost,
+            // a Cloudflare Tunnel, a custom domain). Set PUBLIC_STORAGE_URL for a CDN.
+            'url' => env('PUBLIC_STORAGE_URL', '/storage'),
             'visibility' => 'public',
             'throw' => false,
             'report' => false,

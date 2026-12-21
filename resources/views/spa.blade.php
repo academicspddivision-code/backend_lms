@@ -24,6 +24,12 @@
 
         // spa.hot can outlive the dev server (Vite killed without cleanup). Then the page
         // would load its JS from a dead localhost:5173 and stay blank: use the build instead.
+        // The Vite dev server (localhost:5173) only exists on this PC: a visitor coming
+        // through a tunnel or a real domain must always get the build in public/spa.
+        if ($spaVite->isRunningHot() && ! in_array(request()->getHost(), ['localhost', '127.0.0.1', '::1', '[::1]'], true)) {
+            $spaVite->useHotFile(storage_path('framework/spa.hot.unused'));
+        }
+
         if ($spaVite->isRunningHot()) {
             $hotUrl = parse_url(trim((string) @file_get_contents(public_path('spa.hot'))));
             $host = $hotUrl['host'] ?? 'localhost';
