@@ -42,6 +42,6 @@ ENV APP_ENV production
 ENV APP_DEBUG false
 ENV LOG_CHANNEL stderr
 
-EXPOSE 80
+EXPOSE 3000
 
 CMD ["/start.sh"]
