@@ -10,6 +10,10 @@ return [
     */
     'spa_default' => (bool) env('LMS_SPA_DEFAULT', true),
 
+    // Domain yang dibuka pengguna bila SPA di-host terpisah (mis. https://lms-anda.vercel.app).
+    // Dipakai untuk tautan reset password di email; kosong = domain backend ini.
+    'frontend_url' => rtrim((string) env('LMS_FRONTEND_URL', ''), '/'),
+
     // Sertifikat & rapor PDF
     'nama_lembaga' => env('LMS_NAMA_LEMBAGA', 'Anagata Academy'),
     'sertifikat_prefix' => env('LMS_SERTIFIKAT_PREFIX', 'CERT'),

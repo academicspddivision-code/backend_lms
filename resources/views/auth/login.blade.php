@@ -12,6 +12,9 @@
               <h4 class="mb-3 text-center">Selamat Datang Kembali! 👋</h4>
               <p class="mb-4 text-center text-muted">Silakan login untuk melanjutkan.</p>
 
+              @if (session('status'))
+                  <div class="alert alert-success" role="alert">{{ session('status') }}</div>
+              @endif
               <form id="formAuthentication" method="POST" action="{{ route('login') }}">
                 {{ csrf_field() }}
 

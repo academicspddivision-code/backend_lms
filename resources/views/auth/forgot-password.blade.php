@@ -20,7 +20,8 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('password.email') }}">
+    {{-- Relative: behind the Vercel proxy the form has to stay on the domain that holds the session cookie --}}
+    <form method="POST" action="{{ route('password.email', [], false) }}">
         @csrf
 
         <div class="mb-3">
@@ -43,7 +44,7 @@
     </form>
 
     <div class="text-center mt-3">
-        <a href="{{ route('login') }}">
+        <a href="{{ route('login', [], false) }}">
             <i class="bx bx-chevron-left scaleX-n1-rtl"></i> Kembali ke login
         </a>
     </div>

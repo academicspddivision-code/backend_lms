@@ -52,10 +52,11 @@ class NewPasswordController extends Controller
         );
 
         // If the password was successfully reset, we will redirect the user back to
-        // the application's home authenticated view. If there is an error we can
+        // the login page (relative, so a proxying domain such as Vercel is kept; ?reset=ok is
+        // for the SPA login, which cannot read the flashed status). If there is an error we can
         // redirect them back to where they came from with their error message.
         return $status == Password::PASSWORD_RESET
-                    ? redirect()->route('login')->with('status', __($status))
+                    ? redirect()->away(route('login', ['reset' => 'ok'], false))->with('status', __($status))
                     : back()->withInput($request->only('email'))
                         ->withErrors(['email' => __($status)]);
     }

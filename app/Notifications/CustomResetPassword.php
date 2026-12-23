@@ -34,7 +34,11 @@ class CustomResetPassword extends Notification
      */
     public function toMail($notifiable)
     {
-        $resetLink = url(route('password.reset', $this->token, false));
+        // The link opens on the domain users log in on (LMS_FRONTEND_URL), not on whatever host
+        // this request came in with.
+        $path = route('password.reset', ['token' => $this->token, 'email' => $notifiable->getEmailForPasswordReset()], false);
+        $frontend = config('lms.frontend_url');
+        $resetLink = $frontend ? $frontend.$path : url($path);
         $expiration = config('auth.passwords.' . config('auth.defaults.passwords') . '.expire');
     
         return (new MailMessage)
