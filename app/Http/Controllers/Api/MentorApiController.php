@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\BuildsScoreRecap;
 use App\Http\Controllers\Api\Concerns\FormatsLms;
+use App\Http\Controllers\Api\Concerns\StoresAttendancePhoto;
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
 use App\Models\Assignment;
@@ -32,7 +33,7 @@ use Illuminate\Support\Facades\DB;
  */
 class MentorApiController extends Controller
 {
-    use BuildsScoreRecap, FormatsLms;
+    use BuildsScoreRecap, FormatsLms, StoresAttendancePhoto;
 
     private const GRADIENTS = [
         'from-blue-500 to-blue-600', 'from-purple-500 to-purple-600', 'from-orange-400 to-orange-500',
@@ -46,23 +47,6 @@ class MentorApiController extends Controller
     private function studentAtt()
     {
         return Attendance::whereIn('user_id', User::where('role_id', 3)->select('id'));
-    }
-
-    /**
-     * Saves a base64 (data URL) camera capture to storage/app/public/attendance_photos,
-     * like MentorAttendanceController@store. Returns the path, or false if it is not an image.
-     */
-    private function storeAttendancePhoto(int $userId, string $dataUrl): string|false
-    {
-        $raw = preg_replace('#^data:image/\w+;base64,#', '', $dataUrl);
-        $bin = base64_decode(str_replace(' ', '+', $raw), true);
-        if ($bin === false || strlen($bin) > 5 * 1024 * 1024 || @getimagesizefromstring($bin) === false) {
-            return false;
-        }
-        $path = 'attendance_photos/'.$userId.'_'.time().'.jpg';
-        \Illuminate\Support\Facades\Storage::disk('public')->put($path, $bin);
-
-        return $path;
     }
 
     /**
@@ -210,10 +194,13 @@ class MentorApiController extends Controller
         $att = $this->studentAtt()->where('course_id', $c->id)->whereIn('meeting_id', $meetings->pluck('id'))->get();
         $scores = Score::whereIn('meeting_id', $meetings->pluck('id'))->get();
 
-        $absensi = [];
+        $absensi = $catatan = [];
         foreach ($att as $a) {
             $k = $this->attendanceKey($a->status);
             $absensi[$a->meeting_id][$a->user_id] = $k === 'alfa' ? 'alpha' : $k;
+            if ($a->catatan) {
+                $catatan[$a->meeting_id][$a->user_id] = $a->catatan;
+            }
         }
         $nilai = [];
         foreach ($scores as $s) {
@@ -237,7 +224,7 @@ class MentorApiController extends Controller
                 'deskripsi' => $m->description,
                 'tanggal' => $tgl ? $tgl->format('d M Y') : '-',
                 'tanggalIso' => $tgl?->toDateString(),
-                'waktu' => ($m->jam_mulai ? substr($m->jam_mulai, 0, 5) : '--:--').' - '.($m->jam_selesai ? substr($m->jam_selesai, 0, 5) : '--:--'),
+                'waktu' => $this->jam($m->jam_mulai).' - '.$this->jam($m->jam_selesai),
                 'status' => $rows->isNotEmpty() ? 'sudah' : 'belum',
                 'lokasi' => '-',
                 'absenAt' => $first?->waktu_absen ? Carbon::parse($first->waktu_absen)->format('d M Y, H:i') : null,
@@ -275,6 +262,7 @@ class MentorApiController extends Controller
             'pertemuan' => $pertemuan,
             'siswa' => $siswa,
             'absensi' => (object) $absensi,
+            'catatanAbsensi' => (object) $catatan,
             'nilai' => (object) $nilai,
             'assignments' => $assignments,
         ]);
@@ -293,7 +281,9 @@ class MentorApiController extends Controller
             'tanggal' => 'nullable|date',
             'status' => 'required|array|min:1',
             'status.*' => 'required|in:hadir,izin,sakit,alpha,alfa',
-        ]);
+            'catatan' => 'nullable|array',
+            'catatan.*' => 'nullable|string|max:1000',
+        ], ['catatan.*.max' => 'Catatan maksimal 1000 karakter.']);
         $meeting = Meeting::where('course_id', $c->id)->findOrFail($data['meeting_id']);
         $enrollments = Enrollment::where('course_id', $c->id)->whereIn('user_id', array_keys($data['status']))->get()->keyBy('user_id');
         $tanggal = $data['tanggal'] ?? $meeting->tanggal_pelaksanaan ?? today()->toDateString();
@@ -314,7 +304,12 @@ class MentorApiController extends Controller
                     'status' => self::STATUS_TO_DB[$status],
                     'recorded_by_user_id' => $request->user()->id,
                     'waktu_absen' => now(),
-                ])->save();
+                ]);
+                // Only touch the note when it was sent, so a plain status save keeps the student's note
+                if (array_key_exists($userId, $data['catatan'] ?? [])) {
+                    $row->catatan = $data['catatan'][$userId];
+                }
+                $row->save();
             }
         });
 
@@ -370,19 +365,19 @@ class MentorApiController extends Controller
 
         // Today's meetings
         $today = Meeting::whereIn('course_id', $ids)->whereDate('tanggal_pelaksanaan', today())->orderBy('jam_mulai')->get();
-        $now = now()->format('H:i:s');
+        $now = now()->format('H:i');
         $jadwal = $today->map(function ($m) use ($byId, $now) {
             $c = $byId[$m->course_id];
             $siswa = Enrollment::with('user:id,name')->where('course_id', $c->id)->get()->filter(fn ($e) => $e->user);
 
             return [
                 'id' => $m->id, 'courseId' => $c->id,
-                'waktu' => $m->jam_mulai ? substr($m->jam_mulai, 0, 5) : '--:--',
+                'waktu' => $this->jam($m->jam_mulai),
                 'judul' => $c->nama_kelas.' - P'.$m->pertemuan,
                 'kelas' => $m->judul,
                 'tipe' => $this->tipe($c), 'lokasi' => '-',
                 'siswa' => $siswa->count(),
-                'active' => $m->jam_mulai && $m->jam_selesai && $m->jam_mulai <= $now && $m->jam_selesai >= $now,
+                'active' => $m->jam_mulai && $m->jam_selesai && $this->jam($m->jam_mulai) <= $now && $this->jam($m->jam_selesai) >= $now,
                 'siswaList' => $siswa->map(fn ($e) => ['id' => $e->user->id, 'nama' => $e->user->name, 'nis' => (string) $e->user->id])->values(),
             ];
         })->values();
@@ -438,7 +433,7 @@ class MentorApiController extends Controller
 
         $harian = collect(['Pagi' => [0, 11], 'Siang' => [11, 15], 'Sore' => [15, 18], 'Malam' => [18, 24]])
             ->map(fn ($r, $label) => ['label' => $label, 'jam' => round($allMeetings->filter(fn ($m) => Carbon::parse($m->tanggal_pelaksanaan)->isToday()
-                && $m->jam_mulai && (int) substr($m->jam_mulai, 0, 2) >= $r[0] && (int) substr($m->jam_mulai, 0, 2) < $r[1])->sum($hours), 1)])->values();
+                && $m->jam_mulai && (int) $this->jam($m->jam_mulai) >= $r[0] && (int) $this->jam($m->jam_mulai) < $r[1])->sum($hours), 1)])->values();
         $mingguan = collect(range(6, 0))->map(function ($d) use ($allMeetings, $hours) {
             $day = now()->subDays($d);
 
@@ -614,11 +609,11 @@ class MentorApiController extends Controller
                     'pertemuan' => $m->pertemuan,
                     'tanggal' => $tgl->format('d M Y'),
                     'hari' => $tgl->translatedFormat('l'),
-                    'waktu' => ($m->jam_mulai ? substr($m->jam_mulai, 0, 5) : '--:--').' - '.($m->jam_selesai ? substr($m->jam_selesai, 0, 5) : '--:--'),
+                    'waktu' => $this->jam($m->jam_mulai).' - '.$this->jam($m->jam_selesai),
                     'bulan' => $tgl->format('Y-m'),
                     'status' => $k ? ($k === 'alfa' ? 'alpha' : $k) : 'belum',
                     'absenAt' => $r?->waktu_absen ? Carbon::parse($r->waktu_absen)->format('d M Y, H:i') : null,
-                    'catatan' => $m->note?->materi ?? '',
+                    'catatan' => $r?->catatan ?: ($m->note?->materi ?? ''),
                     'lokasi' => '-',
                     'topik' => $m->judul,
                     'jumlahSiswa' => $c->enrollments_count,
@@ -647,9 +642,10 @@ class MentorApiController extends Controller
                 'nomor' => $m->pertemuan,
                 'topik' => $m->judul,
                 'tanggal' => $tgl ? $tgl->format('d M Y') : '-',
-                'waktu' => ($m->jam_mulai ? substr($m->jam_mulai, 0, 5) : '--:--').' - '.($m->jam_selesai ? substr($m->jam_selesai, 0, 5) : '--:--'),
+                'waktu' => $this->jam($m->jam_mulai).' - '.$this->jam($m->jam_selesai),
                 'status' => $r ? 'sudah' : 'belum',
                 'statusAbsen' => $r?->status,
+                'catatan' => $r?->catatan,
                 'lokasi' => '-',
                 'absenAt' => $r?->waktu_absen ? Carbon::parse($r->waktu_absen)->format('d M Y, H:i') : null,
                 'absenVia' => $r ? ($r->file_attache ? 'Scan Muka' : 'Manual') : null,
@@ -671,7 +667,9 @@ class MentorApiController extends Controller
             'latitude' => $hadir ? 'required|numeric' : 'nullable|numeric',
             'longitude' => $hadir ? 'required|numeric' : 'nullable|numeric',
             'photo_capture' => $hadir ? 'required|string' : 'nullable|string',
+            'catatan' => 'nullable|string|max:1000',
         ], [
+            'catatan.max' => 'Catatan maksimal 1000 karakter.',
             'latitude.required' => 'Lokasi wajib diizinkan untuk absen Hadir.',
             'photo_capture.required' => 'Foto wajah wajib diambil untuk absen Hadir.',
         ]);
@@ -701,6 +699,7 @@ class MentorApiController extends Controller
             'latitude' => $data['latitude'] ?? null,
             'longitude' => $data['longitude'] ?? null,
             'file_attache' => $photoPath,
+            'catatan' => $data['catatan'] ?? null,
         ])->save();
 
         return response()->json(['ok' => true, 'message' => "Absen Pertemuan {$meeting->pertemuan} berhasil disimpan."]);

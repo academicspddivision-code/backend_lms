@@ -115,6 +115,12 @@ trait FormatsLms
         };
     }
 
+    /** "08:00" from a time column. Meeting casts jam_* to Carbon, whose string starts with the year. */
+    protected function jam($v): string
+    {
+        return $v ? Carbon::parse($v)->format('H:i') : '--:--';
+    }
+
     protected function percent(int|float $part, int|float $total): int
     {
         return $total > 0 ? (int) round($part / $total * 100) : 0;

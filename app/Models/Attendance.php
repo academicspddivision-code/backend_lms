@@ -23,6 +23,7 @@ class Attendance extends Model
         'ttd_digital',
         'recorded_by_user_id',
         'status',
+        'catatan',
     ];
 
     protected $dates = ['tanggal'];

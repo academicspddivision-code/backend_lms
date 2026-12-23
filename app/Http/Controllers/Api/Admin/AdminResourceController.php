@@ -27,7 +27,6 @@ class AdminResourceController extends Controller
         'projects' => R\ProjectResource::class,
         'sertifikat' => R\SertifikatResource::class,
         'kegiatan' => R\KegiatanResource::class,
-        'absensi' => R\AbsensiResource::class,
         'helpdesk' => R\HelpdeskResource::class,
         'eraport-template' => R\EraportTemplateResource::class,
     ];

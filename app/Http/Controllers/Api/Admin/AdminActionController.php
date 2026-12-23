@@ -6,7 +6,6 @@ use App\Http\Controllers\Admin\EraportBatchController;
 use App\Http\Controllers\Admin\InfografisController;
 use App\Http\Controllers\Admin\SemesterPromotionController;
 use App\Http\Controllers\Admin\SemesterSnapshotController;
-use App\Http\Controllers\Api\Admin\Resources\AbsensiResource;
 use App\Http\Controllers\Api\Concerns\BuildsScoreRecap;
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
@@ -29,7 +28,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Admin SPA actions that are not plain table CRUD (AdminResourceController covers those).
@@ -211,29 +209,6 @@ class AdminActionController extends Controller
         $a->users()->detach($user);
 
         return response()->json(['ok' => true, 'message' => 'Peserta dihapus dari kegiatan.']);
-    }
-
-    // ================================================================ absensi export
-
-    /** GET /admin/absensi/export (CSV with the same filters as the list) */
-    public function absensiExport(Request $request): StreamedResponse
-    {
-        $r = app(AbsensiResource::class);
-        $q = $r->filtered($request)->with(['user:id,name,role_id,sekolah_id', 'user.sekolah:id,nama_sekolah', 'course:id,nama_kelas',
-            'activity:id,nama_kegiatan', 'meeting:id,pertemuan,judul'])->orderByDesc('tanggal')->orderByDesc('id');
-
-        return response()->streamDownload(function () use ($q, $r) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['Tanggal', 'Waktu', 'Nama', 'Peran', 'Sekolah', 'Jenis', 'Kursus/Kegiatan', 'Pertemuan', 'Status'], ';');
-            $q->chunk(500, function ($rows) use ($out, $r) {
-                foreach ($rows as $a) {
-                    $x = $r->row($a);
-                    fputcsv($out, [$x['tanggal'], $x['waktu'], $x['nama'], $x['peran'], $x['sekolah'], $x['jenis'], $x['untuk'], $x['pertemuan'], $x['status']], ';');
-                }
-            });
-            fclose($out);
-        }, 'absensi-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     // ================================================================ helpdesk

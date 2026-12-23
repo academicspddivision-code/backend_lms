@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\FormatsLms;
+use App\Http\Controllers\Api\Concerns\StoresAttendancePhoto;
 use App\Http\Controllers\Controller;
 use App\Models\Assignment;
 use App\Models\AssignmentSubmission;
@@ -13,6 +14,7 @@ use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Eraport;
 use App\Models\Lesson;
+use App\Models\Meeting;
 use App\Models\Score;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -26,7 +28,7 @@ use Illuminate\Support\Facades\Storage;
  */
 class PesertaApiController extends Controller
 {
-    use FormatsLms;
+    use FormatsLms, StoresAttendancePhoto;
 
     /** Courses the peserta is enrolled in. */
     private function enrolledCourses(int $userId)
@@ -107,15 +109,15 @@ class PesertaApiController extends Controller
         $from = now()->subMonth()->startOfMonth();
         $to = now()->addMonth()->endOfMonth();
         $courseNames = $courses->pluck('nama_kelas', 'id');
-        $meetingEvents = \App\Models\Meeting::whereIn('course_id', $courses->pluck('id'))
+        $meetingEvents = Meeting::whereIn('course_id', $courses->pluck('id'))
             ->whereBetween('tanggal_pelaksanaan', [$from, $to])->get()
             ->map(fn ($m) => [
                 'date' => Carbon::parse($m->tanggal_pelaksanaan)->toDateString(),
                 'type' => 'meeting',
                 'title' => 'Pertemuan '.$m->pertemuan.': '.$m->judul,
-                'desc' => ($courseNames[$m->course_id] ?? '').($m->jam_mulai ? ' · '.substr($m->jam_mulai, 0, 5) : ''),
+                'desc' => ($courseNames[$m->course_id] ?? '').($m->jam_mulai ? ' · '.$this->jam($m->jam_mulai) : ''),
             ]);
-        $deadlineEvents = Assignment::whereIn('meeting_id', \App\Models\Meeting::whereIn('course_id', $courses->pluck('id'))->select('id'))
+        $deadlineEvents = Assignment::whereIn('meeting_id', Meeting::whereIn('course_id', $courses->pluck('id'))->select('id'))
             ->whereBetween('deadline', [$from, $to])->get()
             ->map(fn ($a) => [
                 'date' => Carbon::parse($a->deadline)->toDateString(),
@@ -240,7 +242,7 @@ class PesertaApiController extends Controller
         abort_unless(! $courseId || $courses->contains('id', $courseId), 403);
 
         $lessons = Lesson::where('course_id', $courseId)->orderBy('pertemuan_ke')->orderBy('id')->get();
-        $meetings = \App\Models\Meeting::where('course_id', $courseId)->orderBy('pertemuan')->get()->keyBy('id');
+        $meetings = Meeting::where('course_id', $courseId)->orderBy('pertemuan')->get()->keyBy('id');
 
         $items = [];
         foreach ($lessons as $l) {
@@ -590,26 +592,48 @@ class PesertaApiController extends Controller
         ]);
     }
 
-    /** GET /api/v1/peserta/absen-hari-ini  -> what can be attended today */
+    /**
+     * GET /api/v1/peserta/absen-hari-ini  -> what can be attended today.
+     * A course with meetings today gives one option per meeting (meeting_id set), so the row
+     * shows up in the rekap per pertemuan. A course without one keeps the old per-day option.
+     */
     public function absenHariIni(Request $request): JsonResponse
     {
         $user = $request->user();
         $today = Carbon::today();
 
         $courses = $this->enrolledCourses($user->id)->where('status', 'Aktif');
-        $done = Attendance::where('user_id', $user->id)->whereDate('tanggal', $today)->get();
+        $meetings = Meeting::whereIn('course_id', $courses->pluck('id'))->whereDate('tanggal_pelaksanaan', $today)
+            ->orderBy('jam_mulai')->orderBy('pertemuan')->get()->groupBy('course_id');
+        // Today's rows, plus rows of today's meetings the mentor may have saved with another date
+        $done = Attendance::with('recordedByMentor:id,name')->where('user_id', $user->id)
+            ->where(fn ($q) => $q->whereDate('tanggal', $today)->orWhereIn('meeting_id', $meetings->flatten()->pluck('id')))->get();
 
-        $options = $courses->map(fn ($c) => [
-            'type' => 'course', 'id' => $c->id, 'nama' => $c->nama_kelas,
-            'sudahAbsen' => $done->contains(fn ($a) => $a->course_id == $c->id && ! $a->activity_id),
-            'status' => optional($done->first(fn ($a) => $a->course_id == $c->id))->status,
-        ])->values();
+        $state = fn (?Attendance $a) => [
+            'sudahAbsen' => (bool) $a,
+            'status' => $a?->status,
+            'absenAt' => $a?->waktu_absen ? Carbon::parse($a->waktu_absen)->format('H:i') : null,
+            'dicatatOleh' => $a?->recordedByMentor?->name,
+        ];
+
+        $options = $courses->flatMap(function ($c) use ($meetings, $done, $state) {
+            $base = ['type' => 'course', 'id' => $c->id, 'nama' => $c->nama_kelas];
+            $harian = $done->first(fn ($a) => $a->course_id == $c->id && ! $a->activity_id && ! $a->meeting_id);
+            if (! isset($meetings[$c->id])) {
+                return [$base + ['meetingId' => null, 'pertemuan' => null, 'waktu' => null]
+                    + $state($harian ?? $done->first(fn ($a) => $a->course_id == $c->id && ! $a->activity_id))];
+            }
+
+            return $meetings[$c->id]->map(fn ($m) => $base + [
+                'meetingId' => $m->id,
+                'pertemuan' => "Pertemuan {$m->pertemuan}: {$m->judul}",
+                'waktu' => $m->jam_mulai ? $this->jam($m->jam_mulai).' - '.$this->jam($m->jam_selesai) : null,
+            ] + $state($done->firstWhere('meeting_id', $m->id) ?? $harian));
+        })->values();
 
         $activities = $user->activities()->where('activities.status', 'Aktif')->get()->map(fn ($act) => [
-            'type' => 'activity', 'id' => $act->id, 'nama' => $act->nama_kegiatan,
-            'sudahAbsen' => $done->contains(fn ($a) => $a->activity_id == $act->id && ! $a->course_id),
-            'status' => optional($done->first(fn ($a) => $a->activity_id == $act->id))->status,
-        ]);
+            'type' => 'activity', 'id' => $act->id, 'nama' => $act->nama_kegiatan, 'meetingId' => null, 'pertemuan' => null, 'waktu' => null,
+        ] + $state($done->first(fn ($a) => $a->activity_id == $act->id && ! $a->course_id)));
 
         return response()->json([
             'tanggal' => $today->locale('id')->translatedFormat('l, j F Y'),
@@ -619,47 +643,86 @@ class PesertaApiController extends Controller
     }
 
     /**
-     * POST /api/v1/peserta/absen  (same rules as AttendanceController@store:
-     * one attendance per course/activity per day)
+     * POST /api/v1/peserta/absen  {course_id, meeting_id?} or {activity_id}, status, catatan?, photo_capture?
+     * One attendance per meeting (or per course/activity per day when there is no meeting today).
      */
     public function absen(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'course_id' => 'nullable|required_without:activity_id|exists:courses,id',
-            'activity_id' => 'nullable|required_without:course_id|exists:activities,id',
+            'course_id' => 'nullable|required_without:activity_id|integer|exists:courses,id',
+            'meeting_id' => 'nullable|integer',
+            'activity_id' => 'nullable|required_without:course_id|integer|exists:activities,id',
             'status' => 'required|in:Hadir,Tidak Hadir,Izin,Sakit',
+            'catatan' => 'nullable|string|max:1000',
+            'photo_capture' => 'nullable|string|max:7000000',
             'longitude' => 'nullable|numeric',
             'latitude' => 'nullable|numeric',
-        ]);
+        ], ['catatan.max' => 'Catatan maksimal 1000 karakter.', 'photo_capture.max' => 'Ukuran foto terlalu besar (maksimal 5 MB).']);
         $user = $request->user();
+        $courseId = $data['course_id'] ?? null;
+        $activityId = $courseId ? null : $data['activity_id'];
+        $meeting = null;
 
-        if (! empty($data['course_id'])) {
-            abort_unless(Enrollment::where('user_id', $user->id)->where('course_id', $data['course_id'])->exists(), 403);
+        if ($courseId) {
+            $enrollment = Enrollment::where('user_id', $user->id)->where('course_id', $courseId)->first();
+            abort_unless($enrollment, 403);
+            $hariIni = Meeting::where('course_id', $courseId)->whereDate('tanggal_pelaksanaan', today())->orderBy('jam_mulai')->orderBy('pertemuan')->get();
+            if (! empty($data['meeting_id'])) {
+                $meeting = $hariIni->firstWhere('id', $data['meeting_id']);
+                if (! $meeting) {
+                    return response()->json(['message' => 'Pertemuan ini tidak dijadwalkan hari ini. Muat ulang halaman.'], 422);
+                }
+            } elseif ($hariIni->isNotEmpty()) {
+                $sudah = Attendance::where('user_id', $user->id)->whereIn('meeting_id', $hariIni->pluck('id'))->pluck('meeting_id');
+                $meeting = $hariIni->whereNotIn('id', $sudah)->first() ?? $hariIni->first();
+            }
+        } else {
+            // Only activities the student has joined (the same list absen-hari-ini offers)
+            abort_unless($user->activities()->whereKey($activityId)->exists(), 403, 'Anda tidak terdaftar di kegiatan ini.');
         }
-        // Only activities the student has joined (the same list absen-hari-ini offers)
-        if (! empty($data['activity_id'])) {
-            abort_unless($user->activities()->whereKey($data['activity_id'])->exists(), 403, 'Anda tidak terdaftar di kegiatan ini.');
+
+        // Already recorded: for this meeting (by the student or the mentor), or today without a meeting
+        $sudahAbsen = Attendance::where('user_id', $user->id)->where(function ($q) use ($meeting, $courseId, $activityId) {
+            $q->where(function ($d) use ($meeting, $courseId, $activityId) {
+                $d->whereDate('tanggal', today())->where('course_id', $courseId)->where('activity_id', $activityId);
+                if ($meeting) {
+                    $d->whereNull('meeting_id');
+                }
+            });
+            if ($meeting) {
+                $q->orWhere('meeting_id', $meeting->id);
+            }
+        })->exists();
+        if ($sudahAbsen) {
+            return response()->json(['message' => 'Absensi untuk kelas/kegiatan ini sudah tercatat hari ini.'], 422);
         }
 
-        $q = Attendance::where('user_id', $user->id)->whereDate('tanggal', today());
-        ! empty($data['course_id'])
-            ? $q->where('course_id', $data['course_id'])->whereNull('activity_id')
-            : $q->where('activity_id', $data['activity_id'])->whereNull('course_id');
-
-        if ($q->exists()) {
-            return response()->json(['message' => 'Sudah absen hari ini untuk kelas/kegiatan ini.'], 422);
+        $photo = null;
+        if (! empty($data['photo_capture'])) {
+            $photo = $this->storeAttendancePhoto($user->id, $data['photo_capture']);
+            if ($photo === false) {
+                return response()->json(['message' => 'Foto tidak valid atau lebih dari 5 MB.'], 422);
+            }
         }
 
-        $a = Attendance::create([
-            'user_id' => $user->id,
-            'course_id' => $data['course_id'] ?? null,
-            'activity_id' => $data['activity_id'] ?? null,
+        // UNIQUE(meeting_id, user_id) also counts soft-deleted rows, so reuse such a row
+        $a = $meeting
+            ? Attendance::withTrashed()->firstOrNew(['meeting_id' => $meeting->id, 'user_id' => $user->id])
+            : new Attendance(['user_id' => $user->id]);
+        $a->deleted_at = null;
+        $a->fill([
+            'course_id' => $courseId,
+            'activity_id' => $activityId,
+            'enrollment_id' => $courseId ? $enrollment->id : null,
             'tanggal' => today()->toDateString(),
             'waktu_absen' => now(),
             'longitude' => $data['longitude'] ?? null,
             'latitude' => $data['latitude'] ?? null,
             'status' => $data['status'],
-        ]);
+            'catatan' => $data['catatan'] ?? null,
+            'file_attache' => $photo,
+            'recorded_by_user_id' => null,
+        ])->save();
 
         return response()->json(['ok' => true, 'id' => $a->id, 'message' => 'Absensi berhasil disimpan.']);
     }

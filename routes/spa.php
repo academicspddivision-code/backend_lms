@@ -18,6 +18,7 @@
 use App\Http\Controllers\Api\Admin\AdminActionController as AdminAction;
 use App\Http\Controllers\Api\Admin\AdminResourceController as AdminResource;
 use App\Http\Controllers\Api\Admin\CourseSessionController as AdminSession;
+use App\Http\Controllers\Api\Admin\RekapAbsensiController as RekapAbsensi;
 use App\Http\Controllers\Api\AdminApiController;
 use App\Http\Controllers\Api\AdminApprovalController;
 use App\Http\Controllers\Api\AuthController;
@@ -119,7 +120,11 @@ Route::prefix('api/v1')->name('api.v1.')->middleware('throttle:120,1')->group(fu
         Route::post('/kegiatan/{id}/peserta', [AdminAction::class, 'kegiatanTambahPeserta'])->whereNumber('id')->name('kegiatan.peserta.tambah');
         Route::delete('/kegiatan/{id}/peserta/{user}', [AdminAction::class, 'kegiatanHapusPeserta'])->whereNumber(['id', 'user'])->name('kegiatan.peserta.hapus');
 
-        Route::get('/absensi/export', [AdminAction::class, 'absensiExport'])->name('absensi.export');
+        // Rekap absensi mentor + siswa (/absensi/export: old address of the CSV)
+        Route::get('/rekap-absensi', [RekapAbsensi::class, 'index'])->name('rekap-absensi');
+        Route::get('/rekap-absensi/opsi', [RekapAbsensi::class, 'opsi'])->name('rekap-absensi.opsi');
+        Route::get('/rekap-absensi/export', [RekapAbsensi::class, 'export'])->name('rekap-absensi.export');
+        Route::get('/absensi/export', [RekapAbsensi::class, 'export'])->name('absensi.export');
 
         Route::get('/helpdesk/{id}', [AdminAction::class, 'helpdeskShow'])->whereNumber('id')->name('helpdesk.show');
         Route::post('/helpdesk/{id}/balas', [AdminAction::class, 'helpdeskBalas'])->whereNumber('id')->name('helpdesk.balas');
