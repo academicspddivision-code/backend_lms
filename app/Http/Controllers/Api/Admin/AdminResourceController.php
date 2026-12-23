@@ -33,7 +33,7 @@ class AdminResourceController extends Controller
     ];
 
     /** Validation messages in Indonesian (APP_LOCALE is en). */
-    private const MESSAGES = [
+    public const MESSAGES = [
         'required' => ':attribute wajib diisi.',
         'required_if' => ':attribute wajib diisi.',
         'required_without' => ':attribute wajib diisi (pilih kursus atau kegiatan).',

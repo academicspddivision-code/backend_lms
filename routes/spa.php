@@ -17,9 +17,11 @@
 
 use App\Http\Controllers\Api\Admin\AdminActionController as AdminAction;
 use App\Http\Controllers\Api\Admin\AdminResourceController as AdminResource;
+use App\Http\Controllers\Api\Admin\CourseSessionController as AdminSession;
 use App\Http\Controllers\Api\AdminApiController;
 use App\Http\Controllers\Api\AdminApprovalController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CourseSessionReadController as SessionRead;
 use App\Http\Controllers\Api\MentorApiController;
 use App\Http\Controllers\Api\PesertaApiController;
 use App\Http\Controllers\Api\PublicApiController;
@@ -54,6 +56,7 @@ Route::prefix('api/v1')->name('api.v1.')->middleware('throttle:120,1')->group(fu
     Route::prefix('peserta')->name('peserta.')->middleware(SpaRole::class.':3')->group(function () {
         Route::get('/dashboard', [PesertaApiController::class, 'dashboard'])->name('dashboard');
         Route::get('/kursus', [PesertaApiController::class, 'kursus'])->name('kursus');
+        Route::get('/kursus/{course}/pertemuan', [SessionRead::class, 'peserta'])->whereNumber('course')->name('kursus.pertemuan');
         Route::get('/kegiatan', [PesertaApiController::class, 'kegiatan'])->name('kegiatan');
         Route::get('/materi', [PesertaApiController::class, 'materi'])->name('materi');
         Route::post('/tugas/{assignment}', [PesertaApiController::class, 'submitTugas'])->name('tugas.submit');
@@ -96,6 +99,17 @@ Route::prefix('api/v1')->name('api.v1.')->middleware('throttle:120,1')->group(fu
             Route::delete('/{id}', [AdminResource::class, 'destroy'])->name('destroy');
             Route::post('/{id}/restore', [AdminResource::class, 'restore'])->name('restore');
         });
+
+        // Detail kegiatan per pertemuan
+        Route::prefix('kursus/{course}/pertemuan')->whereNumber(['course', 'id'])->name('pertemuan.')->group(function () {
+            Route::get('/', [AdminSession::class, 'index'])->name('index');
+            Route::post('/', [AdminSession::class, 'store'])->name('store');
+            Route::post('/bulk', [AdminSession::class, 'bulk'])->name('bulk');
+            Route::put('/reorder', [AdminSession::class, 'reorder'])->name('reorder');
+            Route::put('/{id}', [AdminSession::class, 'update'])->name('update');
+            Route::delete('/{id}', [AdminSession::class, 'destroy'])->name('destroy');
+        });
+        Route::post('/pertemuan/lampiran', [AdminSession::class, 'upload'])->name('pertemuan.lampiran');
 
         Route::get('/lookup/users', [AdminAction::class, 'lookupUsers'])->name('lookup.users');
         Route::get('/dokumen-sekolah/{id}/download', [AdminAction::class, 'downloadDokumen'])->whereNumber('id')->name('dokumen.download');
@@ -161,6 +175,7 @@ Route::prefix('api/v1')->name('api.v1.')->middleware('throttle:120,1')->group(fu
         Route::get('/laporan-nilai', [SekolahApiController::class, 'laporanNilai'])->name('laporan.nilai');
         Route::get('/laporan-absensi', [SekolahApiController::class, 'laporanAbsensi'])->name('laporan.absensi');
         Route::get('/laporan-mentor', [SekolahApiController::class, 'laporanMentor'])->name('laporan.mentor');
+        Route::get('/kursus/{course}/pertemuan', [SessionRead::class, 'sekolah'])->whereNumber('course')->name('kursus.pertemuan');
         Route::get('/silabus', [SekolahApiController::class, 'silabus'])->name('silabus');
         Route::get('/eraport', [SekolahApiController::class, 'eraport'])->name('eraport');
     });
@@ -170,6 +185,7 @@ Route::prefix('api/v1')->name('api.v1.')->middleware('throttle:120,1')->group(fu
         Route::get('/dashboard', [MentorApiController::class, 'dashboard'])->name('dashboard');
         Route::get('/kelas', [MentorApiController::class, 'kelas'])->name('kelas');
         Route::get('/kelas/{course}', [MentorApiController::class, 'kelasDetail'])->whereNumber('course')->name('kelas.show');
+        Route::get('/kelas/{course}/pertemuan', [SessionRead::class, 'mentor'])->whereNumber('course')->name('kelas.pertemuan');
         Route::post('/kelas/{course}/absensi', [MentorApiController::class, 'simpanAbsensi'])->whereNumber('course')->name('kelas.absensi');
         Route::post('/kelas/{course}/nilai', [MentorApiController::class, 'simpanNilai'])->whereNumber('course')->name('kelas.nilai');
         Route::post('/kelas/{course}/tugas', [MentorApiController::class, 'simpanTugas'])->whereNumber('course')->name('kelas.tugas');
