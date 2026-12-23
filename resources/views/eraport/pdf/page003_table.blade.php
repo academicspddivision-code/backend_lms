@@ -177,7 +177,7 @@
     <img class="bg" src="{{ $backgroundDataUri }}" alt="bg">
   @else
     <div style="position:absolute; left:0; top:0; width:50mm; height:297mm; background:#6C63FF;"></div>
-    <div style="position:absolute; left:6mm; top:20mm; width:38mm; color:#fff; font-weight:700; font-size:26px; line-height:1.15;">E-RAPOR<div style="font-size:12px; font-weight:400; margin-top:4mm;">{{ config('app.name') }}</div></div>
+    <div style="position:absolute; left:6mm; top:20mm; width:38mm; color:#fff; font-weight:700; font-size:26px; line-height:1.15;">E-RAPOR<div style="font-size:12px; font-weight:400; margin-top:4mm;">{{ config('lms.nama_lembaga') }}</div></div>
     @if(!empty($qrDataUri))<div style="position:absolute; left:14mm; top:182mm; width:32mm; height:32mm; background:#fff;"></div>@endif
   @endif
   @if(data_get($payload,'draft'))

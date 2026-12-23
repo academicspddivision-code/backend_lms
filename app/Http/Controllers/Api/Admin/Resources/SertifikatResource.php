@@ -26,8 +26,10 @@ class SertifikatResource extends Resource
         'file_sertifikat' => 'File / link sertifikat', 'tanggal_terbit' => 'Tanggal terbit', 'status' => 'Status',
     ];
 
+    /** Only hand-made certificates; the ones issued by the system live in SertifikatAdminController. */
     protected function filter(Builder $q, Request $request): void
     {
+        $q->where('certificates.sumber', 'manual');
         if ($request->filled('status')) {
             $q->where('status', $request->status);
         }
@@ -60,7 +62,7 @@ class SertifikatResource extends Resource
             'file_url' => $file === '' ? null : (preg_match('#^https?://#i', $file) ? $file : Storage::disk('public')->url($file)),
             'tanggal_terbit' => $this->ymd($c->tanggal_terbit),
             'terbit' => $this->date($c->tanggal_terbit),
-            'status' => $c->status,
+            'status' => $c->revoked_at ? 'Dicabut' : $c->status,
         ];
     }
 
@@ -75,6 +77,26 @@ class SertifikatResource extends Resource
             'tanggal_terbit' => ['required', 'date'],
             'status' => ['required', Rule::in(['Diterbitkan', 'Belum Diterbitkan'])],
         ];
+    }
+
+    private function blokir(Certificate $c): ?string
+    {
+        return match (true) {
+            $c->sumber === 'sistem' => 'Sertifikat ini diterbitkan sistem. Kelola lewat tab Penerima.',
+            (bool) $c->revoked_at => 'Sertifikat sudah dicabut dan tidak bisa diubah.',
+            default => null,
+        };
+    }
+
+    public function save(Model $m, array $data, Request $request): void
+    {
+        abort_if($m->exists && $why = $this->blokir($m), 422, $why ?? '');
+        parent::save($m, $data, $request);
+    }
+
+    public function deleteBlocker(Model $m): ?string
+    {
+        return $this->blokir($m);
     }
 
     public function labels(): array
@@ -92,6 +114,6 @@ class SertifikatResource extends Resource
 
     public function summary(Request $request): ?array
     {
-        return Certificate::selectRaw('status, COUNT(*) n')->groupBy('status')->pluck('n', 'status')->all();
+        return Certificate::berlaku()->where('sumber', 'manual')->selectRaw('status, COUNT(*) n')->groupBy('status')->pluck('n', 'status')->all();
     }
 }

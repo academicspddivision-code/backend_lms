@@ -150,6 +150,9 @@ class CertificateController extends Controller
     public function update(Request $request, $id)
     {
         $certificate = Certificate::findOrFail($id);
+        if ($certificate->revoked_at || $certificate->sumber === 'sistem') {
+            return back()->with('error', 'Sertifikat ini dikelola lewat panel admin baru (Kelola Sertifikat).');
+        }
 
         $request->validate([
             'user_id' => 'required',

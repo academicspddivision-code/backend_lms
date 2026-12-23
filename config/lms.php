@@ -10,6 +10,12 @@ return [
     */
     'spa_default' => (bool) env('LMS_SPA_DEFAULT', true),
 
+    // Sertifikat & rapor PDF
+    'nama_lembaga' => env('LMS_NAMA_LEMBAGA', 'Anagata Academy'),
+    'sertifikat_prefix' => env('LMS_SERTIFIKAT_PREFIX', 'CERT'),
+    // Alamat halaman verifikasi pada QR; kosong = /app/verifikasi-sertifikat di domain aplikasi ini
+    'verify_url' => env('LMS_VERIFY_URL'),
+
     // Batas indikator kelayakan rapor & sertifikat (hanya peringatan untuk admin, tidak memblokir)
     'min_kehadiran' => (float) env('LMS_MIN_KEHADIRAN', 75),
     'min_nilai' => (float) env('LMS_MIN_NILAI', 70),

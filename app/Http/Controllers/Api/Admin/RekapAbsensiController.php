@@ -3,11 +3,15 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Certificate;
 use App\Models\Meeting;
+use App\Models\User;
+use App\Services\KelayakanService;
 use App\Services\RekapAbsensiService;
 use App\Support\CsvExport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /** Admin: rekap absensi gabungan mentor + siswa, and its CSV export (same filters). */
 class RekapAbsensiController extends Controller
@@ -44,6 +48,25 @@ class RekapAbsensiController extends Controller
     public function opsi(): JsonResponse
     {
         return response()->json($this->rekap->options());
+    }
+
+    /** GET /admin/rekap-absensi/kelayakan?course_id= : per student, how attendance feeds the rapor and certificate */
+    public function kelayakan(Request $request, KelayakanService $kelayakan): JsonResponse
+    {
+        $course = (int) $request->validate(['course_id' => 'required|integer|exists:courses,id'])['course_id'];
+        $data = $kelayakan->kursus($course);
+        $rapor = DB::table('eraport_entries as e')->join('eraport_batches as b', 'b.id', '=', 'e.batch_id')->where('b.course_id', $course)
+            ->orderBy('b.id')->get(['e.user_id', 'b.id', 'b.status'])->keyBy('user_id'); // newest batch wins
+        $sertifikat = Certificate::berlaku()->where('course_id', $course)->pluck('kode_sertifikat', 'user_id');
+
+        return response()->json([
+            'batas' => KelayakanService::batas(),
+            'siswa' => User::whereIn('id', $data->keys())->orderBy('name')->get(['id', 'name'])->map(fn ($u) => [
+                'id' => $u->id, 'nama' => $u->name, 'kelayakan' => $data[$u->id],
+                'rapor' => isset($rapor[$u->id]) ? ['batchId' => $rapor[$u->id]->id, 'terbit' => $rapor[$u->id]->status === 'PUBLISHED'] : null,
+                'sertifikat' => $sertifikat[$u->id] ?? null,
+            ]),
+        ]);
     }
 
     /** GET /admin/rekap-absensi/export: text/csv with exactly the rows of the active filter */

@@ -22,7 +22,14 @@ class Certificate extends Model
     // Menambahkan cast untuk tanggal_terbit
     protected $casts = [
         'tanggal_terbit' => 'date',
+        'revoked_at' => 'datetime',
     ];
+
+    /** Not revoked (issued or still in progress). */
+    public function scopeBerlaku($query)
+    {
+        return $query->whereNull('revoked_at');
+    }
 
     // Relasi ke User (Peserta)
     public function user()
@@ -39,6 +46,6 @@ class Certificate extends Model
     // Relasi ke Activity
     public function activity()
     {
-        return $this->belongsTo(Activity::class);
+        return $this->belongsTo(Activity::class, 'activities_id');
     }
 }

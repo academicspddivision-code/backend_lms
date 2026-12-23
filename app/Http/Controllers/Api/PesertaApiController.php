@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Admin\SertifikatAdminController;
 use App\Http\Controllers\Api\Concerns\FormatsLms;
 use App\Http\Controllers\Api\Concerns\StoresAttendancePhoto;
 use App\Http\Controllers\Controller;
@@ -16,6 +17,7 @@ use App\Models\Eraport;
 use App\Models\Lesson;
 use App\Models\Meeting;
 use App\Models\Score;
+use App\Services\SertifikatService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -142,7 +144,7 @@ class PesertaApiController extends Controller
             'events' => $meetingEvents->concat($deadlineEvents)->sortBy('date')->values(),
             'stats' => [
                 'kursus' => $courses->count(),
-                'sertifikat' => Certificate::where('user_id', $user->id)->count(),
+                'sertifikat' => Certificate::berlaku()->where('user_id', $user->id)->count(),
                 'kehadiran' => $this->percent($att['Hadir'] ?? 0, $attTotal),
                 'rataNilai' => $avgScore ? round($avgScore, 1) : 0,
                 'poin' => (int) Score::where('peserta_id', $user->id)->sum('total_score'),
@@ -305,7 +307,7 @@ class PesertaApiController extends Controller
                 'meetings' => $course->meetings_count,
                 'rppUrl' => $course->rpp_drive_link,
                 'silabusUrl' => $this->storageUrl($course->silabus_pdf),
-                'hasCertificate' => Certificate::where('user_id', $user->id)->where('course_id', $course->id)->exists(),
+                'hasCertificate' => Certificate::berlaku()->where('user_id', $user->id)->where('course_id', $course->id)->exists(),
                 'pertemuan' => $meetings->values()->map(fn ($m) => [
                     'id' => $m->id, 'no' => $m->pertemuan, 'judul' => $m->judul, 'deskripsi' => strip_tags((string) $m->description),
                     'tanggal' => $m->tanggal_pelaksanaan ? Carbon::parse($m->tanggal_pelaksanaan)->format('d M Y') : null,
@@ -380,7 +382,7 @@ class PesertaApiController extends Controller
             ->where('status', 'PUBLISHED')
             ->latest('published_at')->get();
 
-        $certCourses = Certificate::where('user_id', $user->id)->pluck('course_id')->filter()->all();
+        $certCourses = Certificate::berlaku()->where('user_id', $user->id)->pluck('course_id')->filter()->all();
 
         $history = $raports->map(function (Eraport $r) use ($certCourses) {
             $course = $r->batch?->course;
@@ -406,7 +408,7 @@ class PesertaApiController extends Controller
             ->first();
 
         $enrolled = Enrollment::where('user_id', $user->id)->count();
-        $certs = Certificate::where('user_id', $user->id)->count();
+        $certs = Certificate::berlaku()->where('user_id', $user->id)->count();
         $att = Attendance::where('user_id', $user->id)->selectRaw("SUM(status='Hadir') h, COUNT(*) t")->first();
         $assign = AssignmentSubmission::where('user_id', $user->id)->count();
         $totalAssign = Assignment::whereIn('meeting_id', DB::table('meetings')
@@ -732,30 +734,34 @@ class PesertaApiController extends Controller
     {
         $user = $request->user();
         $certs = Certificate::with(['course:id,nama_kelas'])
-            ->where('user_id', $user->id)->latest('tanggal_terbit')->get();
-        // certificates.activities_id (not activity_id), so the model's activity() relation can't be used
+            ->where('user_id', $user->id)->latest('tanggal_terbit')->latest('id')->get();
+        // A revoked certificate is only shown while no newer one replaces it
+        $berlaku = $certs->whereNull('revoked_at')->map(fn ($c) => $c->course_id.'-'.$c->activities_id)->flip();
+        $certs = $certs->reject(fn ($c) => $c->revoked_at && isset($berlaku[$c->course_id.'-'.$c->activities_id]));
         $acts = \App\Models\Activity::whereIn('id', $certs->pluck('activities_id')->filter())->pluck('nama_kegiatan', 'id');
 
         $list = $certs->values()->map(function (Certificate $c, $i) use ($acts) {
             $issued = $c->status === 'Diterbitkan';
-            $path = $issued ? $this->certificatePath($c) : null;
-            $type = $path ? $this->fileType($path) : null;
+            $sistem = $c->sumber === 'sistem';
+            $path = $issued ? ($sistem ? 'pdf' : $this->certificatePath($c)) : null;
+            $type = $path ? ($sistem ? 'pdf' : $this->fileType($path)) : null;
             $fileUrl = $path ? "/api/v1/peserta/sertifikat/{$c->id}/file" : null;
 
             return [
                 'id' => $c->id,
-                'nama' => $c->course?->nama_kelas ?? ($acts[$c->activities_id] ?? 'Sertifikat'),
+                'nama' => $c->judul ?: $c->course?->nama_kelas ?? ($acts[$c->activities_id] ?? 'Sertifikat'),
                 'tipe' => $c->course_id ? 'Kursus' : 'Kegiatan',
                 'kode' => $c->kode_sertifikat ?? '-',
                 'tanggal' => $this->tgl($c->tanggal_terbit) ?? '-',
                 // certificates.status: 'Diterbitkan' | 'Belum Diterbitkan'
-                'status' => $issued ? 'DITERBITKAN' : 'BELUM DITERBITKAN',
+                'status' => $issued ? 'DITERBITKAN' : ($c->revoked_at ? 'DICABUT' : 'BELUM DITERBITKAN'),
+                'verifyUrl' => $issued ? SertifikatService::verifyUrl($c->verify_token) : null,
                 'isFeatured' => $i === 0 && $issued,
                 'fileType' => $type,                                     // pdf | image | other | null
                 'fileAvailable' => (bool) $path,
                 'fileNote' => $issued
                     ? ($path ? null : 'File sertifikat belum tersedia di server. Hubungi admin.')
-                    : 'Sertifikat sedang diproses dan belum diterbitkan.',
+                    : ($c->revoked_at ? 'Sertifikat ini dicabut'.($c->revoke_reason ? ': '.$c->revoke_reason : '.') : 'Sertifikat sedang diproses dan belum diterbitkan.'),
                 'image' => in_array($type, ['pdf', 'image'], true) ? $fileUrl : null,   // inline preview
                 'file' => $fileUrl ? $fileUrl.'?download=1' : null,                     // download
             ];
@@ -783,6 +789,10 @@ class PesertaApiController extends Controller
     {
         abort_unless((int) $certificate->user_id === (int) $request->user()->id, 403, 'Bukan sertifikat Anda.');
         abort_unless($certificate->status === 'Diterbitkan', 404, 'Sertifikat belum diterbitkan.');
+
+        if ($certificate->sumber === 'sistem') {
+            return SertifikatAdminController::pdf(app(SertifikatService::class)->pdf($certificate), SertifikatService::namaFile($certificate), $request->boolean('download'));
+        }
 
         $path = $this->certificatePath($certificate);
         abort_unless($path, 404, 'File sertifikat belum tersedia di server.');

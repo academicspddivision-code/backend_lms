@@ -504,7 +504,7 @@ class SekolahApiController extends Controller
                     ]],
                     'achievements' => [],
                     'totalJam' => 0,
-                    'totalSertifikat' => \App\Models\Certificate::where('user_id', $r->user_id)->count(),
+                    'totalSertifikat' => \App\Models\Certificate::berlaku()->where('user_id', $r->user_id)->count(),
                 ],
             ];
         })->sortByDesc('rataRata')->values();

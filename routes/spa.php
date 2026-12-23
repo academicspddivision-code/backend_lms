@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\Admin\AdminResourceController as AdminResource;
 use App\Http\Controllers\Api\Admin\CourseSessionController as AdminSession;
 use App\Http\Controllers\Api\Admin\RaporEntryController as RaporEntry;
 use App\Http\Controllers\Api\Admin\RekapAbsensiController as RekapAbsensi;
+use App\Http\Controllers\Api\Admin\SertifikatAdminController as Sertifikat;
 use App\Http\Controllers\Api\AdminApiController;
 use App\Http\Controllers\Api\AdminApprovalController;
 use App\Http\Controllers\Api\AuthController;
@@ -44,6 +45,8 @@ Route::prefix('api/v1')->name('api.v1.')->middleware('throttle:120,1')->group(fu
 
     // Public
     Route::get('/faq', [PublicApiController::class, 'faq'])->name('faq');
+    Route::get('/sertifikat/verify/{token}', [PublicApiController::class, 'verifikasiSertifikat'])
+        ->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:30,1')->name('sertifikat.verify');
 
     // Self sign-up: accounts start as 'pending' until an admin approves them
     Route::get('/register/options', [RegisterApiController::class, 'options'])->name('register.options');
@@ -121,9 +124,23 @@ Route::prefix('api/v1')->name('api.v1.')->middleware('throttle:120,1')->group(fu
         Route::post('/kegiatan/{id}/peserta', [AdminAction::class, 'kegiatanTambahPeserta'])->whereNumber('id')->name('kegiatan.peserta.tambah');
         Route::delete('/kegiatan/{id}/peserta/{user}', [AdminAction::class, 'kegiatanHapusPeserta'])->whereNumber(['id', 'user'])->name('kegiatan.peserta.hapus');
 
+        // Kelola sertifikat (manual uploads stay in the generic module r/sertifikat)
+        Route::prefix('sertifikat')->whereNumber('id')->name('sertifikat.')->group(function () {
+            Route::get('/', [Sertifikat::class, 'index'])->name('index');
+            Route::get('/opsi', [Sertifikat::class, 'opsi'])->name('opsi');
+            Route::get('/kandidat', [Sertifikat::class, 'kandidat'])->name('kandidat');
+            Route::get('/contoh', [Sertifikat::class, 'contoh'])->name('contoh');
+            Route::post('/terbitkan', [Sertifikat::class, 'terbitkan'])->name('terbitkan');
+            Route::put('/{id}', [Sertifikat::class, 'update'])->name('update');
+            Route::post('/{id}/cabut', [Sertifikat::class, 'cabut'])->name('cabut');
+            Route::post('/{id}/terbit-ulang', [Sertifikat::class, 'terbitUlang'])->name('terbit-ulang');
+            Route::get('/{id}/file', [Sertifikat::class, 'file'])->name('file');
+        });
+
         // Rekap absensi mentor + siswa (/absensi/export: old address of the CSV)
         Route::get('/rekap-absensi', [RekapAbsensi::class, 'index'])->name('rekap-absensi');
         Route::get('/rekap-absensi/opsi', [RekapAbsensi::class, 'opsi'])->name('rekap-absensi.opsi');
+        Route::get('/rekap-absensi/kelayakan', [RekapAbsensi::class, 'kelayakan'])->name('rekap-absensi.kelayakan');
         Route::get('/rekap-absensi/export', [RekapAbsensi::class, 'export'])->name('rekap-absensi.export');
         Route::get('/absensi/export', [RekapAbsensi::class, 'export'])->name('absensi.export');
 
