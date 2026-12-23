@@ -29,13 +29,32 @@ class EraportEntry extends Model
         'alpha_count',
         'locked_at',
         'locked_by',
+        'manual_at',
+        'manual_by',
     ];
+
+    /** Fields the automatic sync fills; changing one by hand protects the entry from being overwritten. */
+    public const OTOMATIS = [
+        'avg_project_score', 'logic_score', 'logic_predicate', 'creativity_score', 'creativity_predicate',
+        'hadir_count', 'sakit_count', 'izin_count', 'alpha_count',
+    ];
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $e) {
+            if ($e->isDirty(self::OTOMATIS)) {
+                $e->manual_at = now();
+                $e->manual_by = auth()->id();
+            }
+        });
+    }
 
     protected $casts = [
         'avg_project_score' => 'decimal:2',
         'logic_score' => 'decimal:2',
         'creativity_score' => 'decimal:2',
         'locked_at' => 'datetime',
+        'manual_at' => 'datetime',
     ];
 
     // Relationships
@@ -60,6 +79,20 @@ class EraportEntry extends Model
     }
 
     // Helper
+    public static function predikat($score): ?string
+    {
+        if ($score === null || $score === '') {
+            return null;
+        }
+
+        return match (true) {
+            $score >= 95 => 'EXCELLENT',
+            $score >= 90 => 'VERY GOOD',
+            $score >= 80 => 'GOOD',
+            default => 'AVERAGE',
+        };
+    }
+
     public function isLocked(): bool
     {
         return !is_null($this->locked_at);

@@ -21,6 +21,7 @@ use App\Models\Score;
 use App\Models\Sekolah;
 use App\Models\Semester;
 use App\Models\User;
+use App\Services\KelayakanService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -592,12 +593,18 @@ class AdminActionController extends Controller
         ];
     }
 
-    /** GET /admin/eraport/batch?q=&status=&course_id=&page= */
+    /** GET /admin/eraport/batch?q=&status=&course_id=&kelas_id=&semester_id=&page= */
     public function eraportBatches(Request $request): JsonResponse
     {
         $q = EraportBatch::query()->with(['course:id,nama_kelas', 'template:id,name'])->orderByDesc('id');
         if ($request->filled('course_id')) {
             $q->where('course_id', (int) $request->course_id);
+        }
+        if ($request->filled('semester_id')) {
+            $q->where('semester_id', (int) $request->semester_id);
+        }
+        if ($request->filled('kelas_id')) {
+            $q->whereHas('course', fn ($c) => $c->where('kelas_id', (int) $request->kelas_id));
         }
         if ($request->filled('status')) {
             $q->where('status', $request->status);
@@ -620,6 +627,7 @@ class AdminActionController extends Controller
     {
         return response()->json([
             'kursus' => Course::orderBy('nama_kelas')->get(['id', 'nama_kelas'])->map(fn ($c) => ['value' => $c->id, 'label' => $c->nama_kelas]),
+            'kelas' => DB::table('kelas')->whereIn('id', Course::whereNotNull('kelas_id')->distinct()->pluck('kelas_id'))->orderBy('nama')->get(['id', 'nama'])->map(fn ($k) => ['value' => $k->id, 'label' => $k->nama]),
             'template' => EraportTemplate::orderByDesc('id')->get(['id', 'name', 'is_active'])->map(fn ($t) => ['value' => $t->id, 'label' => $t->name.($t->is_active ? '' : ' (nonaktif)')]),
             'semester' => Semester::orderByDesc('year')->orderByDesc('id')->get()->map(fn ($s) => ['value' => $s->id, 'label' => trim($s->name.' '.$s->year).($s->is_active ? ' (aktif)' : '')]),
         ]);
@@ -654,6 +662,11 @@ class AdminActionController extends Controller
             ->pluck('name', 'id');
         $map = $d['eraportMap'];
         $s = $d['summary'];
+        $kelayakan = function (EraportEntry $e) use ($s) {
+            $n = $e->hadir_count + $e->sakit_count + $e->izin_count + $e->alpha_count;
+
+            return KelayakanService::nilai((int) $e->hadir_count, $n, $e->manual_at ? $n : (int) ($s['total_meetings'] ?? 0), $e->avg_project_score === null ? null : (float) $e->avg_project_score);
+        };
 
         return response()->json([
             'batch' => $this->batchRow($d['batch']),
@@ -672,9 +685,12 @@ class AdminActionController extends Controller
                 'logika' => trim(($e->logic_score ?? '').' '.($e->logic_predicate ?? '')) ?: null,
                 'kreativitas' => trim(($e->creativity_score ?? '').' '.($e->creativity_predicate ?? '')) ?: null,
                 'hadir' => (int) $e->hadir_count, 'sakit' => (int) $e->sakit_count, 'izin' => (int) $e->izin_count, 'alpha' => (int) $e->alpha_count,
+                'catatan' => $e->mentor_note,
+                'manual' => (bool) $e->manual_at,
+                'kelayakan' => $kelayakan($e),
                 'terkunci' => (bool) $e->locked_at,
                 'pdf' => (bool) ($map[$e->user_id]->pdf_path ?? null),
-                'pdfUrl' => isset($map[$e->user_id]) ? route('api.v1.admin.eraport.entry-pdf', [$id, $e->id], false) : null,
+                'pdfUrl' => $batch->status === 'PUBLISHED' ? route('api.v1.admin.eraport.entry-pdf', [$id, $e->id], false) : null,
             ])->values(),
             'meta' => ['page' => $entries->currentPage(), 'lastPage' => $entries->lastPage(), 'total' => $entries->total()],
             'zipUrl' => $batch->status === 'PUBLISHED' ? route('api.v1.admin.eraport.zip', $id, false) : null,

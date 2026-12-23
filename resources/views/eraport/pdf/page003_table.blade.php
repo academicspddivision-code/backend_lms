@@ -173,7 +173,16 @@
 @endphp
 
 <div class="page">
-  <img class="bg" src="{{ $backgroundDataUri }}" alt="bg">
+  @if(!empty($backgroundDataUri))
+    <img class="bg" src="{{ $backgroundDataUri }}" alt="bg">
+  @else
+    <div style="position:absolute; left:0; top:0; width:50mm; height:297mm; background:#6C63FF;"></div>
+    <div style="position:absolute; left:6mm; top:20mm; width:38mm; color:#fff; font-weight:700; font-size:26px; line-height:1.15;">E-RAPOR<div style="font-size:12px; font-weight:400; margin-top:4mm;">{{ config('app.name') }}</div></div>
+    @if(!empty($qrDataUri))<div style="position:absolute; left:14mm; top:182mm; width:32mm; height:32mm; background:#fff;"></div>@endif
+  @endif
+  @if(data_get($payload,'draft'))
+    <div style="position:absolute; z-index:11; left:58mm; top:276mm; width:140mm; text-align:center; color:#c0392b; font-weight:700; font-size:16px;">DRAF - BELUM DITERBITKAN</div>
+  @endif
 
   {{-- QR di sidebar --}}
     @if(!empty($qrDataUri))

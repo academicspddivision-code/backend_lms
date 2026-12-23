@@ -456,7 +456,10 @@ class SekolahApiController extends Controller
         $sid = $this->sekolahId($request);
 
         $raports = Eraport::with(['student.kelas', 'batch.course.program'])
-            ->where('sekolah_id', $sid)->where('status', 'PUBLISHED')
+            // Rapor published before sekolah_id was filled in follow the student's school
+            ->where(fn ($q) => $q->where('sekolah_id', $sid)
+                ->orWhere(fn ($w) => $w->whereNull('sekolah_id')->whereHas('student', fn ($s) => $s->where('sekolah_id', $sid))))
+            ->where('status', 'PUBLISHED')
             ->latest('published_at')->get();
 
         $entries = \App\Models\EraportEntry::whereIn('batch_id', $raports->pluck('batch_id'))

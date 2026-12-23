@@ -74,7 +74,7 @@ class EraportBatchController extends Controller
             'template_id'    => $data['template_id'],
             'semester_id'    => $semester->id,
             'semester_label' => $semesterLabel,
-            'notes'          => $data['notes'] ?? null,
+            'notes_admin'    => $data['notes'] ?? null,
             'status'         => 'DRAFT',          // ✅ kapital
             'created_by'     => Auth::id(),
         ]);
@@ -139,9 +139,8 @@ class EraportBatchController extends Controller
 
     private function syncEntriesFromSource(int $batchId, int $courseId): void
     {
-        $totalMeetings = (int) DB::table('meetings')
-            ->where('course_id', $courseId)
-            ->count();
+        // Entries typed in by hand keep their values
+        $manual = DB::table('eraport_entries')->where('batch_id', $batchId)->whereNotNull('manual_at')->pluck('user_id')->map(fn($v) => (int)$v);
 
         $participants = DB::table('enrollments')
             ->where('course_id', $courseId)
@@ -150,7 +149,7 @@ class EraportBatchController extends Controller
             ->get()
             ->keyBy('user_id');
 
-        $userIds = $participants->keys()->map(fn($v) => (int)$v)->values();
+        $userIds = $participants->keys()->map(fn($v) => (int)$v)->diff($manual)->values();
         if ($userIds->isEmpty()) return;
 
         $scoreAgg = DB::table('scores as s')
@@ -179,7 +178,7 @@ class EraportBatchController extends Controller
                 SUM(CASE WHEN LOWER(a.status)='hadir' THEN 1 ELSE 0 END) as hadir_count,
                 SUM(CASE WHEN LOWER(a.status)='sakit' THEN 1 ELSE 0 END) as sakit_count,
                 SUM(CASE WHEN LOWER(a.status)='izin'  THEN 1 ELSE 0 END) as izin_count,
-                SUM(CASE WHEN LOWER(a.status)='alpha' THEN 1 ELSE 0 END) as alpha_raw,
+                SUM(CASE WHEN LOWER(a.status) IN ('tidak hadir','alpha','alfa') THEN 1 ELSE 0 END) as alpha_raw,
                 COUNT(DISTINCT a.meeting_id) as meeting_recorded
             ")
             ->get()
@@ -187,13 +186,10 @@ class EraportBatchController extends Controller
 
         $now = now();
 
-        $rows = $userIds->map(function ($uid) use ($batchId, $participants, $scoreAgg, $attAgg, $totalMeetings, $now) {
+        $rows = $userIds->map(function ($uid) use ($batchId, $participants, $scoreAgg, $attAgg, $now) {
             $enr = $participants->get($uid);
             $s = $scoreAgg->get($uid);
             $a = $attAgg->get($uid);
-
-            $meetingRecorded = (int)($a->meeting_recorded ?? 0);
-            $missing = max(0, $totalMeetings - $meetingRecorded);
 
             $logic = $s?->logic_score;
             $crea  = $s?->creativity_score;
@@ -212,7 +208,7 @@ class EraportBatchController extends Controller
                 'hadir_count' => (int)($a->hadir_count ?? 0),
                 'sakit_count' => (int)($a->sakit_count ?? 0),
                 'izin_count'  => (int)($a->izin_count  ?? 0),
-                'alpha_count' => (int)($a->alpha_raw ?? 0) + $missing,
+                'alpha_count' => (int)($a->alpha_raw ?? 0), // unrecorded meetings are reported as missing, not as alfa
 
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -258,7 +254,8 @@ class EraportBatchController extends Controller
             ->map(fn($v) => (int)$v)
             ->toArray();
 
-        $hasScoreSet = array_flip($hasScoreIds);
+        $manual = $this->manualEntries($batch);
+        $hasScoreSet = array_flip(array_merge($hasScoreIds, $manual->where('lengkap', true)->keys()->all()));
 
         $attCount = DB::table('attendances')
             ->where('course_id', $courseId)
@@ -279,7 +276,7 @@ class EraportBatchController extends Controller
             }
 
             $recorded = (int)($attCount->get($uid)->c ?? 0);
-            if ($totalMeetings > 0 && $recorded < $totalMeetings) {
+            if ($totalMeetings > 0 && $recorded < $totalMeetings && !$manual->has($uid)) {
                 $issues[] = "Absensi belum lengkap ({$recorded}/{$totalMeetings})";
             }
 
@@ -289,6 +286,24 @@ class EraportBatchController extends Controller
         }
 
         return $missing;
+    }
+
+    /** Hand-typed entries keyed by user id; lengkap = every component score is filled. */
+    private function manualEntries(EraportBatch $batch): \Illuminate\Support\Collection
+    {
+        return DB::table('eraport_entries')->where('batch_id', $batch->id)->whereNotNull('manual_at')->get()
+            ->mapWithKeys(fn($e) => [(int)$e->user_id => [
+                'lengkap' => $e->avg_project_score !== null && $e->logic_score !== null && $e->creativity_score !== null,
+            ]]);
+    }
+
+    /** Drop the hand-typed values of one entry and fill it from scores/attendance again. */
+    public function resetEntry(EraportBatch $batch, EraportEntry $entry): void
+    {
+        DB::transaction(function () use ($batch, $entry) {
+            DB::table('eraport_entries')->where('id', $entry->id)->update(['manual_at' => null, 'manual_by' => null, 'updated_at' => now()]);
+            $this->syncEntriesFromSource($batch->id, $batch->course_id);
+        });
     }
 
     private function buildValidationSummary(EraportBatch $batch): array
@@ -315,7 +330,8 @@ class EraportBatchController extends Controller
             ->map(fn($v) => (int)$v)
             ->toArray();
 
-        $missingScores = array_values(array_diff($participants, $hasScore));
+        $manual = $this->manualEntries($batch);
+        $missingScores = array_values(array_diff($participants, $hasScore, $manual->where('lengkap', true)->keys()->all()));
 
         $attCount = DB::table('attendances')
             ->where('course_id', $courseId)
@@ -329,7 +345,7 @@ class EraportBatchController extends Controller
         $missingAttendance = [];
         foreach ($participants as $uid) {
             $c = (int)($attCount->get($uid)->c ?? 0);
-            if ($c < $totalMeetings) {
+            if ($c < $totalMeetings && !$manual->has($uid)) {
                 $missingAttendance[] = [
                     'user_id' => $uid,
                     'recorded' => $c,
@@ -362,8 +378,12 @@ class EraportBatchController extends Controller
             $this->syncEntriesFromSource($batch->id, $batch->course_id);
 
             $summary = $this->buildValidationSummary($batch);
-            if ($summary['missing_scores_count'] > 0 || $summary['missing_attendance_count'] > 0) {
-                abort(422, 'Masih ada data kosong. Selesaikan dulu sebelum publish.');
+            if ($summary['missing_scores_count'] > 0) {
+                abort(422, "Masih ada {$summary['missing_scores_count']} peserta tanpa nilai. Lengkapi nilainya dulu sebelum menerbitkan.");
+            }
+            // Incomplete attendance only warns: the admin may confirm (abaikan_absensi)
+            if ($summary['missing_attendance_count'] > 0 && !request()->boolean('abaikan_absensi')) {
+                abort(422, "Absensi {$summary['missing_attendance_count']} peserta belum lengkap. Lengkapi absensi, atau konfirmasi untuk tetap menerbitkan.");
             }
 
             EraportEntry::query()
@@ -379,20 +399,22 @@ class EraportBatchController extends Controller
                 ->get();
 
             foreach ($entries as $entry) {
-                $reportNumber = $this->makeReportNumber($batch, $entry);
-                $token = Str::random(32);
-
-                // ✅ Buat rapor dulu
-                $eraport = Eraport::create([
-                    'batch_id'      => $batch->id,
-                    'user_id'       => $entry->user_id,
-                    'report_number' => $reportNumber,
-                    'verify_token'  => $token,
+                // A batch that was reopened keeps its rapor row: same number and verify link
+                $eraport = Eraport::query()->where('batch_id', $batch->id)->where('user_id', $entry->user_id)->latest('id')->first()
+                    ?? new Eraport([
+                        'batch_id'      => $batch->id,
+                        'user_id'       => $entry->user_id,
+                        'report_number' => $this->makeReportNumber($batch, $entry),
+                        'verify_token'  => Str::random(32),
+                    ]);
+                $eraport->fill([
+                    'sekolah_id'    => $this->sekolahIdOf($batch, $entry),
                     'snapshot_json' => json_encode([], JSON_UNESCAPED_UNICODE),
+                    'pdf_path'      => null,
                     'status'        => 'PUBLISHED',     // ✅ kapital
                     'published_at'  => now(),
-                    'published_by'  => Auth::id(),      // kalau kolom ada
-                ]);
+                    'published_by'  => Auth::id(),
+                ])->save();
 
                 // ✅ Build payload final
                 $payload = $this->buildSnapshotPayload($batch, $entry, $eraport);
@@ -411,6 +433,7 @@ class EraportBatchController extends Controller
             $batch->update([
                 'status' => 'PUBLISHED',  // ✅ kapital
                 'published_at' => now(),
+                'published_by' => Auth::id(),
             ]);
         });
 
@@ -433,11 +456,13 @@ class EraportBatchController extends Controller
                     'updated_at' => now(),
                 ]);
 
-            Eraport::query()->where('batch_id', $batch->id)->delete();
+            // Withdrawn, not deleted: number and verify link are used again on the next publish
+            Eraport::query()->where('batch_id', $batch->id)->update(['status' => 'DRAFT', 'published_at' => null, 'updated_at' => now()]);
 
             $batch->update([
                 'status' => 'DRAFT', // ✅ kapital
                 'reopened_at' => now(),
+                'reopened_by' => Auth::id(),
                 'published_at' => null,
             ]);
         });
@@ -453,6 +478,9 @@ class EraportBatchController extends Controller
     public function downloadEntryPdf(EraportBatch $batch, EraportEntry $entry)
     {
         if ((int)$entry->batch_id !== (int)$batch->id) abort(404);
+        if ($batch->status !== 'PUBLISHED') {
+            return back()->with('error', 'Rapor belum terbit. Gunakan pratinjau, atau terbitkan batch dulu.');
+        }
 
         $eraport = Eraport::query()
             ->where('batch_id', $batch->id)
@@ -464,6 +492,7 @@ class EraportBatchController extends Controller
             $eraport = Eraport::create([
                 'batch_id'      => $batch->id,
                 'user_id'       => $entry->user_id,
+                'sekolah_id'    => $this->sekolahIdOf($batch, $entry),
                 'report_number' => $this->makeReportNumber($batch, $entry),
                 'verify_token'  => Str::random(32),
                 'snapshot_json' => json_encode([], JSON_UNESCAPED_UNICODE),
@@ -559,22 +588,48 @@ class EraportBatchController extends Controller
        PDF GENERATOR FIX: BACKGROUND page-003.jpg + VIEW TABLE
     ============================================================ */
 
+    /** PDF bytes of an entry as it is now, without storing anything (admin preview). */
+    public function previewPdf(EraportBatch $batch, EraportEntry $entry): ?string
+    {
+        $eraport = Eraport::query()->where('batch_id', $batch->id)->where('user_id', $entry->user_id)->where('status', 'PUBLISHED')->latest('id')->first();
+        $draft = !$eraport;
+        $eraport ??= new Eraport(['report_number' => $this->makeReportNumber($batch, $entry), 'verify_token' => 'draft']);
+        $payload = $this->buildSnapshotPayload($batch, $entry, $eraport);
+        data_set($payload, 'draft', $draft);
+
+        return $this->renderPdf($batch, $eraport, $payload);
+    }
+
+    private function sekolahIdOf(EraportBatch $batch, EraportEntry $entry): ?int
+    {
+        return DB::table('users')->where('id', $entry->user_id)->value('sekolah_id')
+            ?? DB::table('enrollments')->where('course_id', $batch->course_id)->where('user_id', $entry->user_id)->value('sekolah_id');
+    }
+
     private function generatePdfFromPage003(EraportBatch $batch, Eraport $eraport, array $payload): ?string
+    {
+        $out = $this->renderPdf($batch, $eraport, $payload);
+        if ($out === null) return null;
+
+        $savePath = "eraport/pdfs/batch_{$batch->id}/eraport_{$eraport->id}.pdf";
+
+        return Storage::disk('public')->put($savePath, $out) ? $savePath : null;
+    }
+
+    private function renderPdf(EraportBatch $batch, Eraport $eraport, array $payload): ?string
     {
         try {
             // ✅ background (sesuai request)
             $bgPath = 'eraport/templates/page-003.jpg';
             $disk = 'public';
 
-            if (!Storage::disk($disk)->exists($bgPath)) {
-                Log::error('BG page-003.jpg tidak ditemukan', [
-                    'bgPath' => $bgPath,
-                    'abs' => Storage::disk($disk)->path($bgPath),
-                ]);
-                return null;
+            // Without the image the view draws a plain sidebar, so a rapor can always be made
+            $backgroundDataUri = null;
+            if (Storage::disk($disk)->exists($bgPath)) {
+                $backgroundDataUri = $this->toDataUriFromStorage($disk, $bgPath);
+            } else {
+                Log::warning('BG page-003.jpg tidak ditemukan, PDF dibuat tanpa latar', ['bgPath' => $bgPath]);
             }
-
-            $backgroundDataUri = $this->toDataUriFromStorage($disk, $bgPath);
 
             // ✅ pastikan verify_url ada
             $verifyUrl = data_get($payload, 'eraport.verify_url');
@@ -592,7 +647,7 @@ class EraportBatchController extends Controller
             // ✅ QR SVG -> Data URI (NO imagick)
             $qrDataUri = null;
 
-            if (!empty($verifyUrl)) {
+            if (!empty($verifyUrl) && !data_get($payload, 'draft')) {
                 try {
                     $svg = QrCode::format('svg')
                         ->size(240)
@@ -644,12 +699,7 @@ class EraportBatchController extends Controller
                 ->setOption('isRemoteEnabled', true)
                 ->setOption('isHtml5ParserEnabled', true);
 
-            $out = $pdf->output();
-
-            $savePath = "eraport/pdfs/batch_{$batch->id}/eraport_{$eraport->id}.pdf";
-            Storage::disk('public')->put($savePath, $out);
-
-            return $savePath;
+            return $pdf->output();
 
         } catch (\Throwable $e) {
             Log::error('PDF gen page003 failed: '.$e->getMessage(), [
@@ -712,10 +762,8 @@ class EraportBatchController extends Controller
             ->where('user_id', $entry->user_id)
             ->first();
 
-        $schoolName = null;
-        if (!empty($enr?->sekolah_id)) {
-            $schoolName = DB::table('sekolah')->where('id', $enr->sekolah_id)->value('nama_sekolah');
-        }
+        $schoolId = ($enr->sekolah_id ?? null) ?: $this->sekolahIdOf($batch, $entry);
+        $schoolName = $schoolId ? DB::table('sekolah')->where('id', $schoolId)->value('nama_sekolah') : null;
 
         $kelasLabel = $enr->kelas_label ?? $enr->kelas ?? null;
 
@@ -758,7 +806,7 @@ class EraportBatchController extends Controller
                 ],
             ],
             'scores' => [
-                'avg_project' => $entry->avg_project_score ?? '-',
+                'avg_project' => $entry->avg_project_score === null ? '-' : (float)$entry->avg_project_score,
                 'logic_ct'    => $entry->logic_predicate ?? ($entry->logic_score ?? '-'),
                 'creativity'  => $entry->creativity_predicate ?? ($entry->creativity_score ?? '-'),
             ],
@@ -779,11 +827,7 @@ class EraportBatchController extends Controller
 
     private function predicate(?float $score): ?string
     {
-        if ($score === null) return null;
-        if ($score >= 95) return 'EXCELLENT';
-        if ($score >= 90) return 'VERY GOOD';
-        if ($score >= 80) return 'GOOD';
-        return 'AVERAGE';
+        return EraportEntry::predikat($score);
     }
 
     private function makeReportNumber(EraportBatch $batch, EraportEntry $entry): string

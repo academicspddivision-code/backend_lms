@@ -9,4 +9,8 @@ return [
     | Set LMS_SPA_DEFAULT=false to go back to the old Blade dashboards.
     */
     'spa_default' => (bool) env('LMS_SPA_DEFAULT', true),
+
+    // Batas indikator kelayakan rapor & sertifikat (hanya peringatan untuk admin, tidak memblokir)
+    'min_kehadiran' => (float) env('LMS_MIN_KEHADIRAN', 75),
+    'min_nilai' => (float) env('LMS_MIN_NILAI', 70),
 ];

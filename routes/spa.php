@@ -18,6 +18,7 @@
 use App\Http\Controllers\Api\Admin\AdminActionController as AdminAction;
 use App\Http\Controllers\Api\Admin\AdminResourceController as AdminResource;
 use App\Http\Controllers\Api\Admin\CourseSessionController as AdminSession;
+use App\Http\Controllers\Api\Admin\RaporEntryController as RaporEntry;
 use App\Http\Controllers\Api\Admin\RekapAbsensiController as RekapAbsensi;
 use App\Http\Controllers\Api\AdminApiController;
 use App\Http\Controllers\Api\AdminApprovalController;
@@ -160,6 +161,11 @@ Route::prefix('api/v1')->name('api.v1.')->middleware('throttle:120,1')->group(fu
         Route::post('/eraport/batch/{id}/{aksi}', [AdminAction::class, 'eraportAksi'])->whereNumber('id')->whereIn('aksi', ['validasi', 'publish', 'reopen'])->name('eraport.aksi');
         Route::get('/eraport/batch/{id}/zip', [AdminAction::class, 'eraportZip'])->whereNumber('id')->name('eraport.zip');
         Route::get('/eraport/batch/{id}/entry/{entry}/pdf', [AdminAction::class, 'eraportEntryPdf'])->whereNumber(['id', 'entry'])->name('eraport.entry-pdf');
+        Route::get('/eraport/batch/{id}/export', [RaporEntry::class, 'export'])->whereNumber('id')->name('eraport.export');
+        Route::get('/eraport/batch/{id}/entry/{entry}', [RaporEntry::class, 'show'])->whereNumber(['id', 'entry'])->name('eraport.entry');
+        Route::put('/eraport/batch/{id}/entry/{entry}', [RaporEntry::class, 'update'])->whereNumber(['id', 'entry'])->name('eraport.entry-update');
+        Route::post('/eraport/batch/{id}/entry/{entry}/otomatis', [RaporEntry::class, 'otomatis'])->whereNumber(['id', 'entry'])->name('eraport.entry-otomatis');
+        Route::get('/eraport/batch/{id}/entry/{entry}/preview', [RaporEntry::class, 'preview'])->whereNumber(['id', 'entry'])->name('eraport.entry-preview');
     });
 
     // Topbar search + notifications (Mentor, Peserta, Sekolah)
