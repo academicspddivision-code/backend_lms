@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Sekolah;
 use App\Models\User;
+use App\Support\Tabel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,7 @@ class AdminApprovalController extends Controller
             ->orderByRaw("approval_status = 'pending' DESC")
             ->orderByRaw("CASE WHEN approval_status = 'pending' THEN created_at END ASC")
             ->orderByDesc('created_at')
-            ->paginate(15);
+            ->paginate(Tabel::PER_HALAMAN);
 
         $reviewers = User::whereIn('id', collect($page->items())->pluck('approved_by')->filter()->unique())->pluck('name', 'id');
         $requested = Sekolah::whereIn('id', collect($page->items())->map(fn ($u) => $u->registration_data['sekolahId'] ?? null)->filter()->unique())

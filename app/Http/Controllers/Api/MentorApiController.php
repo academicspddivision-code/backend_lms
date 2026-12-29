@@ -140,6 +140,7 @@ class MentorApiController extends Controller
             'warna' => self::GRADIENTS[$c->id % count(self::GRADIENTS)],
             'silabusUrl' => $this->storageUrl($c->silabus_pdf),
             'rppUrl' => $c->rpp_drive_link,
+            'tipeKelas' => $c->tipe_kelas ?? 'Offline',
         ];
     }
 
@@ -252,7 +253,8 @@ class MentorApiController extends Controller
         $assignments = Assignment::withCount('submissions')->whereIn('meeting_id', $meetings->pluck('id'))->get()
             ->map(fn ($a) => [
                 'id' => $a->id, 'judul' => $a->judul, 'deskripsi' => $a->deskripsi,
-                'deadline' => $a->deadline ? Carbon::parse($a->deadline)->toDateString() : null,
+                'deadline' => $a->deadline ? Carbon::parse($a->deadline)->format('Y-m-d\TH:i') : null,
+                'tipe' => $a->tipe, 'status' => $a->status,
                 'file' => $this->storageUrl($a->file_attachment), 'fileName' => $a->file_attachment ? basename($a->file_attachment) : null,
                 'meetingId' => $a->meeting_id, 'jumlah' => $a->submissions_count, 'total' => $enrollments->count(),
             ])->values();
@@ -366,7 +368,12 @@ class MentorApiController extends Controller
         // Today's meetings
         $today = Meeting::whereIn('course_id', $ids)->whereDate('tanggal_pelaksanaan', today())->orderBy('jam_mulai')->get();
         $now = now()->format('H:i');
-        $jadwal = $today->map(function ($m) use ($byId, $now) {
+        // Video-call link of today's lesson, if there is one
+        $joinUrls = Lesson::whereIn('pertemuan_id', $today->pluck('id'))->get()->mapWithKeys(fn ($l) => [
+            $l->pertemuan_id => collect([$l->video_url1, $l->video_url2, $l->video_url3, $l->attachment_url1, $l->attachment_url2, $l->attachment_url3])
+                ->first(fn ($u) => $u && preg_match('#^https?://[^/]*(zoom\.us|meet\.google\.com|teams\.(microsoft|live)\.com)/#i', $u)),
+        ])->filter();
+        $jadwal = $today->map(function ($m) use ($byId, $now, $joinUrls) {
             $c = $byId[$m->course_id];
             $siswa = Enrollment::with('user:id,name')->where('course_id', $c->id)->get()->filter(fn ($e) => $e->user);
 
@@ -375,21 +382,22 @@ class MentorApiController extends Controller
                 'waktu' => $this->jam($m->jam_mulai),
                 'judul' => $c->nama_kelas.' - P'.$m->pertemuan,
                 'kelas' => $m->judul,
-                'tipe' => $this->tipe($c), 'lokasi' => '-',
+                'tipe' => $c->tipe_kelas ?? 'Offline', 'lokasi' => $c->kelas?->nama ?? '-',
+                'joinUrl' => $joinUrls[$m->id] ?? null,
                 'siswa' => $siswa->count(),
                 'active' => $m->jam_mulai && $m->jam_selesai && $this->jam($m->jam_mulai) <= $now && $this->jam($m->jam_selesai) >= $now,
                 'siswaList' => $siswa->map(fn ($e) => ['id' => $e->user->id, 'nama' => $e->user->name, 'nis' => (string) $e->user->id])->values(),
             ];
         })->values();
 
-        // Courses (top 8)
-        $kursus = $courses->take(8)->map(function ($c) use ($stats) {
+        // Courses: the 8 newest, so a class that was just created is always visible
+        $kursus = $courses->sortByDesc('id')->take(8)->map(function ($c) use ($stats) {
             $item = $this->kelasItem($c, $stats);
             $meetings = Meeting::where('course_id', $c->id)->orderBy('pertemuan')->get(['id', 'judul', 'tanggal_pelaksanaan']);
             $done = $this->studentAtt()->where('course_id', $c->id)->whereNotNull('meeting_id')->distinct()->pluck('meeting_id')->flip();
 
             return $item + [
-                'jadwal' => $item['periodeMulai'].' - '.$item['periodeSelesai'],
+                'jadwal' => $c->jadwal ?: $item['periodeMulai'].' - '.$item['periodeSelesai'],
                 'lokasi' => $item['kelas'],
                 'silabus' => $meetings->map(fn ($m) => [
                     'id' => $m->id, 'judul' => $m->judul,
@@ -406,11 +414,12 @@ class MentorApiController extends Controller
             ->map(fn ($e) => [
                 'id' => $e->id, 'kursus' => $e->course?->nama_kelas, 'nama' => $e->user->name, 'email' => $e->user->email,
                 'tanggal' => optional($e->tanggal_daftar ? Carbon::parse($e->tanggal_daftar) : $e->created_at)->format('d/m/y'),
+                'tanggalIso' => optional($e->tanggal_daftar ? Carbon::parse($e->tanggal_daftar) : $e->created_at)->toDateString(),
                 'avatar' => mb_substr($e->user->name, 0, 1), 'status' => ucfirst($e->status ?? 'aktif'),
             ])->values();
 
         // Submitted assignments
-        $tugas = Assignment::withCount('submissions')->with('meeting:id,course_id,pertemuan')
+        $tugas = Assignment::terbit()->withCount('submissions')->with('meeting:id,course_id,pertemuan')
             ->whereIn('meeting_id', Meeting::whereIn('course_id', $ids)->select('id'))
             ->latest()->take(6)->get()
             ->map(function ($a, $i) use ($courses) {
@@ -488,7 +497,7 @@ class MentorApiController extends Controller
             'meeting_id' => 'required|integer',
             'judul' => 'required|string|max:255',
             'deskripsi' => 'nullable|string',
-            'file_attachment' => 'nullable|file|mimes:pdf,docx,zip|max:10240',
+            'file_attachment' => 'nullable|file|mimes:pdf,doc,docx,ppt,pptx,xls,xlsx,zip|max:10240',
             'deadline' => 'nullable|date',
         ]);
         $meeting = Meeting::where('course_id', $c->id)->findOrFail($data['meeting_id']);
@@ -715,14 +724,14 @@ class MentorApiController extends Controller
         $projects = Project::with('user:id,name')->whereIn('course_id', $ids)->latest()->take(200)->get()
             ->map(fn ($p) => [
                 'id' => 'p'.$p->id, 'sourceId' => $p->id, 'source' => 'project',
-                'judul' => $p->title, 'deskripsi' => 'Project web (HTML/CSS/JS)',
+                'judul' => $p->title, 'deskripsi' => $p->link_scratch ? 'Project Scratch' : 'Project web (HTML/CSS/JS)', 'link' => $p->link_scratch,
                 'siswa' => $p->user?->name ?? '-', 'nis' => (string) $p->user_id, 'avatar' => mb_substr($p->user?->name ?? '?', 0, 1),
                 'kursus' => $byId[$p->course_id]->nama_kelas ?? '-', 'kursusId' => (string) $p->course_id,
                 'kelas' => $byId[$p->course_id]->kelas?->nama ?? '-',
                 'deadline' => '-', 'tanggalKumpul' => $p->created_at?->format('d M Y'),
                 'status' => 'menunggu', 'nilai' => null, 'progress' => 100,
-                'files' => [], 'kategori' => 'Web Development', 'catatan' => '',
-                'viewUrl' => route('mentor.projects.show', $p->id),
+                'files' => [], 'kategori' => $p->link_scratch ? 'Scratch' : 'Web Development', 'catatan' => '',
+                'viewUrl' => $p->link_scratch ?: route('mentor.projects.show', $p->id),
             ]);
 
         $subs = AssignmentSubmission::with(['user:id,name', 'assignment.meeting:id,course_id,pertemuan'])

@@ -31,6 +31,8 @@ class EraportEntry extends Model
         'locked_by',
         'manual_at',
         'manual_by',
+        'lampiran_path',
+        'lampiran_nama',
     ];
 
     /** Fields the automatic sync fills; changing one by hand protects the entry from being overwritten. */

@@ -90,7 +90,7 @@ class EraportBatchController extends Controller
         $entries = EraportEntry::query()
             ->where('batch_id', $batch->id)
             ->orderBy('user_id')
-            ->paginate(25);
+            ->paginate(\App\Support\Tabel::PER_HALAMAN);
 
         $summary = $this->buildValidationSummary($batch);
 
@@ -135,6 +135,12 @@ class EraportBatchController extends Controller
                 'missing_count' => count($missing),
                 'missing'       => $missing,
             ]);
+    }
+
+    /** Makes sure every active participant has an entry; entries typed in by hand keep their values. */
+    public function siapkanEntri(EraportBatch $batch): void
+    {
+        $this->syncEntriesFromSource($batch->id, $batch->course_id);
     }
 
     private function syncEntriesFromSource(int $batchId, int $courseId): void

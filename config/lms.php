@@ -20,6 +20,9 @@ return [
     // Alamat halaman verifikasi pada QR; kosong = /app/verifikasi-sertifikat di domain aplikasi ini
     'verify_url' => env('LMS_VERIFY_URL'),
 
+    // true = siswa yang ditambahkan PIC Sekolah langsung terdaftar; false = menunggu persetujuan Admin
+    'pic_auto_enroll' => (bool) env('LMS_PIC_AUTO_ENROLL', false),
+
     // Batas indikator kelayakan rapor & sertifikat (hanya peringatan untuk admin, tidak memblokir)
     'min_kehadiran' => (float) env('LMS_MIN_KEHADIRAN', 75),
     'min_nilai' => (float) env('LMS_MIN_NILAI', 70),

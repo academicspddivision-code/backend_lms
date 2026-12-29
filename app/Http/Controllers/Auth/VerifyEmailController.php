@@ -3,25 +3,39 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Auth\Events\Verified;
-use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 
 class VerifyEmailController extends Controller
 {
     /**
-     * Mark the authenticated user's email address as verified.
+     * Mark the email address as verified. Opened from the link in the email, possibly on another
+     * device, so no login is needed: the signature and the hash of the address are the proof.
      */
-    public function __invoke(EmailVerificationRequest $request): RedirectResponse
+    public function __invoke(Request $request, string $id, string $hash): RedirectResponse
     {
-        if ($request->user()->hasVerifiedEmail()) {
-            return redirect()->intended(route('peserta.dashboard') . '?verified=1');
+        // Relative signature (links on the frontend domain) or absolute (emails sent earlier)
+        $signed = $request->hasValidSignature(false) || $request->hasValidSignature();
+        $user = $signed ? User::find($id) : null;
+
+        if (! $user || ! hash_equals(sha1($user->getEmailForVerification()), $hash)) {
+            abort_unless(config('lms.spa_default'), 403);
+
+            return redirect()->away('/app/verifikasi-email?tautan=tidak-berlaku');
         }
 
-        if ($request->user()->markEmailAsVerified()) {
-            event(new Verified($request->user()));
+        if (! $user->hasVerifiedEmail() && $user->markEmailAsVerified()) {
+            event(new Verified($user));
         }
 
-        return redirect()->intended(route('peserta.dashboard') . '?verified=1');
+        $loggedIn = $request->user()?->is($user);
+
+        if (! config('lms.spa_default')) {
+            return redirect()->away(route($loggedIn ? 'dashboard' : 'login', [], false).'?verified=1');
+        }
+
+        return redirect()->away($loggedIn ? '/app/dashboard' : '/app/login?verifikasi=ok');
     }
 }

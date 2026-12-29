@@ -18,8 +18,16 @@ class NewPasswordController extends Controller
     /**
      * Display the password reset view.
      */
-    public function create(Request $request): View
+    public function create(Request $request): View|RedirectResponse
     {
+        // The SPA page replaces the old Blade form (links in emails sent earlier still work)
+        if (config('lms.spa_default')) {
+            return redirect()->away('/app/reset-password?'.http_build_query([
+                'token' => $request->route('token'),
+                'email' => (string) $request->query('email'),
+            ]));
+        }
+
         return view('auth.reset-password', ['request' => $request]);
     }
 

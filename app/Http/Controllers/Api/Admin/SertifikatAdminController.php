@@ -9,6 +9,7 @@ use App\Models\Course;
 use App\Models\User;
 use App\Services\KelayakanService;
 use App\Services\SertifikatService;
+use App\Support\Tabel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -23,10 +24,12 @@ class SertifikatAdminController extends Controller
         'required' => ':attribute wajib diisi.', 'date' => ':attribute tidak valid.', 'exists' => ':attribute tidak ditemukan.',
         'max' => ':attribute maksimal :max karakter.', 'user_ids.required' => 'Pilih minimal satu peserta.',
         'user_ids.max' => 'Maksimal 200 peserta sekali terbit.', 'required_without' => 'Pilih kursus atau kegiatan.',
+        'kode_sertifikat.unique' => 'Kode sertifikat sudah dipakai.', 'khusus.*.kode.unique' => 'Kode sertifikat :input sudah dipakai.', 'khusus.*.kode.distinct' => 'Kode sertifikat :input dipakai lebih dari sekali.',
+        'regex' => 'Kode sertifikat hanya huruf, angka, spasi, titik, "/", "_" dan "-".',
     ];
 
     private const LABEL = ['tanggal_terbit' => 'Tanggal terbit', 'penandatangan' => 'Nama penandatangan', 'jabatan_penandatangan' => 'Jabatan',
-        'judul' => 'Judul', 'nama_penerima' => 'Nama penerima', 'alasan' => 'Alasan', 'course_id' => 'Kursus', 'activities_id' => 'Kegiatan'];
+        'judul' => 'Judul', 'nama_penerima' => 'Nama penerima', 'alasan' => 'Alasan', 'course_id' => 'Kursus', 'activities_id' => 'Kegiatan', 'template_id' => 'Template', 'kode_sertifikat' => 'Kode sertifikat'];
 
     private function metadata(): array
     {
@@ -35,7 +38,14 @@ class SertifikatAdminController extends Controller
             'judul' => ['nullable', 'string', 'max:255'],
             'penandatangan' => ['required', 'string', 'max:150'],
             'jabatan_penandatangan' => ['nullable', 'string', 'max:150'],
+            'template_id' => ['nullable', 'integer', 'exists:certificate_templates,id'],
         ];
+    }
+
+    /** Own code: letters, digits and a few signs, because it is printed and ends up in a file name. */
+    private function kode(?int $id = null): array
+    {
+        return ['string', 'max:100', 'regex:/^[A-Za-z0-9][A-Za-z0-9 .\/_-]*$/', Rule::unique('certificates', 'kode_sertifikat')->ignore($id)];
     }
 
     private function row(Certificate $c): array
@@ -49,7 +59,7 @@ class SertifikatAdminController extends Controller
             'untuk' => $c->judul ?: ($c->course?->nama_kelas ?? $c->activity?->nama_kegiatan),
             'judul' => $c->judul, 'tipe' => $c->course_id ? 'Kursus' : 'Kegiatan', 'courseId' => $c->course_id,
             'kode' => $c->kode_sertifikat, 'tanggal' => $c->tanggal_terbit?->toDateString(),
-            'penandatangan' => $c->penandatangan, 'jabatan' => $c->jabatan_penandatangan,
+            'penandatangan' => $c->penandatangan, 'jabatan' => $c->jabatan_penandatangan, 'templateId' => $c->template_id,
             'sumber' => $sistem ? 'sistem' : 'manual',
             'status' => $c->revoked_at ? 'Dicabut' : $c->status,
             'dicabut' => $c->revoked_at?->toDateString(), 'alasanCabut' => $c->revoke_reason,
@@ -85,7 +95,7 @@ class SertifikatAdminController extends Controller
             $q->where(fn ($w) => $w->where('kode_sertifikat', 'like', $like)->orWhere('nama_penerima', 'like', $like)
                 ->orWhereHas('user', fn ($u) => $u->where('name', 'like', $like)));
         }
-        $p = $q->paginate(25);
+        $p = $q->paginate(Tabel::PER_HALAMAN);
 
         return response()->json([
             'data' => collect($p->items())->map(fn ($c) => $this->row($c))->values(),
@@ -137,6 +147,7 @@ class SertifikatAdminController extends Controller
             'activities_id' => ['nullable', 'integer', 'exists:activities,id'],
             'user_ids' => ['required', 'array', 'min:1', 'max:200'],
             'user_ids.*' => ['integer'],
+            'khusus' => ['nullable', 'array'], 'khusus.*.nama' => ['nullable', 'string', 'max:255'], 'khusus.*.kode' => ['nullable', 'distinct:ignore_case', ...$this->kode()],
         ], self::PESAN, self::LABEL);
 
         // Only participants of that course / activity can receive its certificate
@@ -155,14 +166,14 @@ class SertifikatAdminController extends Controller
         ], $n ? 201 : 200);
     }
 
-    /** PUT /admin/sertifikat/{id}: correct what is printed; number and verification link stay */
+    /** PUT /admin/sertifikat/{id}: correct what is printed, also the code; the verification link stays */
     public function update(Request $request, int $id): JsonResponse
     {
         $c = Certificate::findOrFail($id);
         if ($c->sumber !== 'sistem' || $c->revoked_at) {
             return response()->json(['message' => $c->revoked_at ? 'Sertifikat sudah dicabut dan tidak bisa diubah.' : 'Sertifikat unggahan diubah lewat tab Unggahan manual.'], 422);
         }
-        $d = $request->validate(['nama_penerima' => ['required', 'string', 'max:255'], 'judul' => ['required', 'string', 'max:255']] + $this->metadata(), self::PESAN, self::LABEL);
+        $d = $request->validate(['nama_penerima' => ['required', 'string', 'max:255'], 'judul' => ['required', 'string', 'max:255'], 'kode_sertifikat' => ['sometimes', 'required', ...$this->kode($id)]] + $this->metadata(), self::PESAN, self::LABEL);
         $c->forceFill($d)->save();
 
         return response()->json(['ok' => true, 'message' => 'Sertifikat diperbarui.', 'row' => $this->row($c->refresh())]);
@@ -205,9 +216,9 @@ class SertifikatAdminController extends Controller
     /** GET /admin/sertifikat/contoh?nama&judul&... : sample PDF before anything is issued */
     public function contoh(Request $request)
     {
-        $d = $request->validate(['course_id' => 'nullable|integer', 'nama_penerima' => 'nullable|string|max:255'] + $this->metadata(), self::PESAN, self::LABEL);
+        $d = $request->validate(['course_id' => 'nullable|integer', 'nama_penerima' => 'nullable|string|max:255', 'kode_sertifikat' => 'nullable|string|max:100'] + $this->metadata(), self::PESAN, self::LABEL);
         $judul = ($d['judul'] ?? null) ?: Course::find($d['course_id'] ?? 0)?->nama_kelas;
-        $c = (new Certificate)->forceFill(['nama_penerima' => 'Nama Peserta', 'kode_sertifikat' => 'CONTOH', 'verify_token' => null] + ['course_id' => null]);
+        $c = (new Certificate)->forceFill(['nama_penerima' => 'Nama Peserta', 'kode_sertifikat' => 'CONTOH', 'verify_token' => null, 'course_id' => null]);
         $c->forceFill(array_filter($d) + ['judul' => $judul]);
 
         return self::pdf($this->sertifikat->pdf($c), 'contoh-sertifikat.pdf', false);

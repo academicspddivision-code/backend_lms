@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\Tabel;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -160,7 +161,7 @@ class AdminApiController extends Controller
             ->when(($f['role'] ?? 'all') !== 'all', fn ($w) => $w->where('role_id', (int) $f['role']))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'like', "%{$q}%")->orWhere('email', 'like', "%{$q}%")))
             ->orderByDesc('created_at')
-            ->paginate(20, ['id', 'name', 'email', 'email_is_placeholder', 'role_id', 'sekolah_id', 'no_telepon',
+            ->paginate(Tabel::PER_HALAMAN, ['id', 'name', 'email', 'email_is_placeholder', 'role_id', 'sekolah_id', 'no_telepon',
                 'email_verified_at', 'verified_by_admin_at', 'approval_status', 'created_at']);
 
         return response()->json([
@@ -191,7 +192,7 @@ class AdminApiController extends Controller
             ->withCount(['peserta', 'documents'])
             ->when($q !== '', fn ($w) => $w->where('nama_sekolah', 'like', "%{$q}%"))
             ->orderBy('nama_sekolah')
-            ->paginate(20);
+            ->paginate(Tabel::PER_HALAMAN);
 
         $ids = collect($p->items())->pluck('id');
         $pic = \App\Models\User::where('role_id', 6)->whereIn('sekolah_id', $ids)->get(['name', 'sekolah_id'])->groupBy('sekolah_id');
@@ -228,7 +229,7 @@ class AdminApiController extends Controller
             ->when($status !== 'all', fn ($w) => $w->where('status', $status))
             ->when($q !== '', fn ($w) => $w->where('nama_kelas', 'like', "%{$q}%"))
             ->orderByDesc('waktu_mulai')
-            ->paginate(20);
+            ->paginate(Tabel::PER_HALAMAN);
 
         return response()->json([
             'data' => collect($p->items())->map(fn ($c) => [

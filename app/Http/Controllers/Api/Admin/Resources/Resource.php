@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Admin\Resources;
 
+use App\Support\Tabel;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -28,7 +29,7 @@ abstract class Resource
 
     protected string $orderDir = 'desc';
 
-    protected int $perPage = 20;
+    protected int $perPage = Tabel::PER_HALAMAN;
 
     public bool $softDeletes = false;
 

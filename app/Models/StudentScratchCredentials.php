@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Crypt;
 
 class StudentScratchCredentials extends Model
 {
@@ -22,6 +24,35 @@ class StudentScratchCredentials extends Model
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];
+
+    protected $hidden = ['scratch_password'];
+
+    /** Encrypted in the database. Rows written before that are still read as they are. */
+    protected function scratchPassword(): Attribute
+    {
+        return Attribute::make(
+            get: function ($v) {
+                try {
+                    return $v === null ? null : Crypt::decryptString($v);
+                } catch (\Throwable) {
+                    return $v;
+                }
+            },
+            set: fn ($v) => self::enkripsi($v),
+        );
+    }
+
+    /** For bulk insert(), which skips the attribute above. */
+    public static function enkripsi(?string $v): ?string
+    {
+        return $v === null || $v === '' ? null : Crypt::encryptString($v);
+    }
+
+    /** Accounts not given to a student yet. */
+    public function scopeStok($q)
+    {
+        return $q->whereNull('user_id');
+    }
 
     /**
      * Relasi ke User

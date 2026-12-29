@@ -38,4 +38,9 @@ class Lesson extends Model
         return $this->belongsTo(Meeting::class, 'pertemuan_id');
     }
 
+    public function deck()
+    {
+        return $this->hasOne(LessonDeck::class);
+    }
+
 }

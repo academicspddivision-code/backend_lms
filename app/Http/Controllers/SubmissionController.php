@@ -16,7 +16,7 @@ class SubmissionController extends Controller
         $enrolledCourseIds = $user->enrolledCourses()->pluck('courses.id');
 
         // Ambil tugas hanya dari kursus yang diikuti oleh siswa
-        $assignments = Assignment::with(['meeting.course'])
+        $assignments = Assignment::terbit()->with(['meeting.course'])
             ->whereHas('meeting.course', function ($query) use ($enrolledCourseIds) {
                 $query->whereIn('courses.id', $enrolledCourseIds);
             })
@@ -32,6 +32,8 @@ class SubmissionController extends Controller
 
     public function store(Request $request, Assignment $assignment)
     {
+        abort_if($assignment->status === 'draft', 404);
+
         // Cek apakah sudah melewati deadline
         if ($assignment->deadline && now()->gt($assignment->deadline)) {
             return redirect()->back()->with('error', 'Deadline telah lewat. Kamu tidak bisa mengumpulkan tugas.');
@@ -75,6 +77,8 @@ class SubmissionController extends Controller
 
     public function update(Request $request, Assignment $assignment)
     {
+        abort_if($assignment->status === 'draft', 404);
+
         // Cek apakah sudah melewati deadline
         if ($assignment->deadline && now()->gt($assignment->deadline)) {
             return redirect()->back()->with('error', 'Deadline telah lewat. Kamu tidak bisa mengedit tugas.');

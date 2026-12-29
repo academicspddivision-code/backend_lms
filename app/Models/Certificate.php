@@ -43,6 +43,11 @@ class Certificate extends Model
         return $this->belongsTo(Course::class);
     }
 
+    public function template()
+    {
+        return $this->belongsTo(CertificateTemplate::class, 'template_id');
+    }
+
     // Relasi ke Activity
     public function activity()
     {

@@ -41,6 +41,7 @@ class ProjectResource extends Resource
         return [
             'id' => $p->id,
             'title' => $p->title,
+            'link' => $p->link_scratch,
             'peserta' => $p->user?->name,
             'kursus' => $p->course?->nama_kelas,
             'dibuat' => $this->date($p->created_at, 'd M Y H:i'),

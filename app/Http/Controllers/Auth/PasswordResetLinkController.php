@@ -14,8 +14,13 @@ class PasswordResetLinkController extends Controller
     /**
      * Display the password reset link request view.
      */
-    public function create(): View
+    public function create(): View|RedirectResponse
     {
+        // The SPA page replaces the old Blade form
+        if (config('lms.spa_default')) {
+            return redirect()->away('/app/lupa-password');
+        }
+
         return view('auth.forgot-password');
     }
 

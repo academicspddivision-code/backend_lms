@@ -28,12 +28,20 @@ trait BuildsScoreRecap
         return [$meetings, $enrollments, $scores];
     }
 
+    /** Average of the scores that are filled in (null when none is), the same rule as scores.total_score. */
+    public static function rataSkor($s, int $desimal = 1): ?float
+    {
+        $v = array_filter([$s->creativity_score, $s->design_score, $s->program_score], fn ($x) => $x !== null);
+
+        return $v ? round(array_sum($v) / count($v), $desimal) : null;
+    }
+
     /** JSON payload of the recap page. */
     protected function recapPayload(Course $c, string $excelUrl, string $pdfUrl): array
     {
         [$meetings, $enrollments, $scores] = $this->recapData($c);
 
-        $avg3 = fn ($s) => round(((float) $s->creativity_score + (float) $s->design_score + (float) $s->program_score) / 3, 1);
+        $avg3 = fn ($s) => self::rataSkor($s);
 
         $siswa = $enrollments->map(function ($e) use ($meetings, $scores, $avg3) {
             $nilai = [];
@@ -42,7 +50,9 @@ trait BuildsScoreRecap
                 $s = $scores[$e->user_id.'-'.$m->id][0] ?? null;
                 if ($s) {
                     $r = $avg3($s);
-                    $rata[] = $r;
+                    if ($r !== null) {
+                        $rata[] = $r;
+                    }
                     $nilai[$m->id] = [
                         'creativity' => $s->creativity_score !== null ? (float) $s->creativity_score : null,
                         'design' => $s->design_score !== null ? (float) $s->design_score : null,

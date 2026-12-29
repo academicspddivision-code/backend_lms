@@ -75,7 +75,7 @@
                     @foreach($meetings as $meeting)
                         @php
                             $score = $scores[$enrollment->user_id . '-' . $meeting->id][0] ?? null;
-                            $avg = $score ? round(($score->creativity_score + $score->design_score + $score->program_score)/3, 2) : '-';
+                            $avg = ($score ? \App\Http\Controllers\Api\Admin\AdminActionController::rataSkor($score, 2) : null) ?? '-';
                         @endphp
                         <td>{{ $score->creativity_score ?? '-' }}</td>
                         <td>{{ $score->design_score ?? '-' }}</td>

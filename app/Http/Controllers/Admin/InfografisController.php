@@ -734,7 +734,7 @@ class InfografisController extends Controller
 
     private function buildParticipantsTable(Request $request, string $start, string $end, ?int $sekolahId, ?int $courseId)
     {
-        $perPage = 10;
+        $perPage = \App\Support\Tabel::PER_HALAMAN;
         $q = $this->participantsQueryBase($start, $end, $sekolahId, $courseId);
         return $q->paginate($perPage)->appends($request->query());
     }

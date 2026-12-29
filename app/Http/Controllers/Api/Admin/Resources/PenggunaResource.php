@@ -17,7 +17,7 @@ class PenggunaResource extends Resource
 {
     protected string $model = User::class;
 
-    protected array $search = ['name', 'email', 'instansi', 'no_telepon'];
+    protected array $search = ['name', 'email', 'nis', 'instansi', 'no_telepon'];
 
     protected array $with = ['sekolah:id,nama_sekolah', 'jenjang:id,nama_jenjang', 'kelas:id,nama'];
 
@@ -30,7 +30,7 @@ class PenggunaResource extends Resource
     protected array $labels = [
         'name' => 'Nama', 'email' => 'Email', 'password' => 'Password', 'role_id' => 'Peran',
         'sekolah_id' => 'Sekolah', 'jenjang_id' => 'Jenjang', 'kelas_id' => 'Kelas',
-        'no_telepon' => 'No. WhatsApp', 'instansi' => 'Instansi', 'jenis_kelamin' => 'Jenis kelamin',
+        'nis' => 'NIS', 'no_telepon' => 'No. WhatsApp', 'instansi' => 'Instansi', 'jenis_kelamin' => 'Jenis kelamin',
     ];
 
     protected function filter(Builder $q, Request $request): void
@@ -65,6 +65,7 @@ class PenggunaResource extends Resource
             'jenjang' => $u->jenjang?->nama_jenjang,
             'kelas_id' => $u->kelas_id,
             'kelas' => $u->kelas?->nama,
+            'nis' => $u->nis,
             'no_telepon' => $u->no_telepon,
             'instansi' => $u->instansi,
             'jenis_kelamin' => $u->jenis_kelamin,
@@ -85,6 +86,7 @@ class PenggunaResource extends Resource
             'sekolah_id' => ['nullable', 'integer', 'exists:sekolah,id'],
             'jenjang_id' => ['nullable', 'integer', 'exists:jenjang,id'],
             'kelas_id' => ['nullable', 'integer', 'exists:kelas,id'],
+            'nis' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9.\/-]+$/'],
             'no_telepon' => ['nullable', 'string', 'max:20'],
             'instansi' => ['nullable', 'string', 'max:255'],
             'jenis_kelamin' => ['nullable', Rule::in(['Laki-laki', 'Perempuan'])],
@@ -111,6 +113,9 @@ class PenggunaResource extends Resource
 
         foreach (['name', 'role_id', 'sekolah_id', 'jenjang_id', 'kelas_id', 'no_telepon', 'instansi', 'jenis_kelamin'] as $k) {
             $u->{$k} = $data[$k] ?? null;
+        }
+        if (array_key_exists('nis', $data)) {
+            $u->nis = $data['nis'];
         }
         if (! empty($data['password'])) {
             $u->password = Hash::make($data['password']);

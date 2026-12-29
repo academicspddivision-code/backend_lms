@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\KelayakanService;
 use App\Services\RekapAbsensiService;
 use App\Support\CsvExport;
+use App\Support\Tabel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,7 @@ class RekapAbsensiController extends Controller
     public function index(Request $request): JsonResponse
     {
         $f = $this->filters($request);
-        $p = $this->rekap->rows($f)->paginate(25);
+        $p = $this->rekap->rows($f)->paginate(Tabel::PER_HALAMAN);
         $course = (int) ($f['course_id'] ?? 0);
 
         return response()->json([
@@ -41,6 +42,40 @@ class RekapAbsensiController extends Controller
             'pertemuan' => $course ? Meeting::where('course_id', $course)->orderBy('pertemuan')->get(['id', 'pertemuan', 'judul'])
                 ->map(fn ($m) => ['value' => $m->id, 'label' => "P{$m->pertemuan} · {$m->judul}"]) : [],
             'perPertemuan' => $course ? $this->rekap->perPertemuan($course, $f['dari'] ?? null, $f['sampai'] ?? null) : null,
+        ]);
+    }
+
+    /** GET /admin/absensi/{id}: one record, its meeting, and the recap of the person */
+    public function show(int $id): JsonResponse
+    {
+        return response()->json($this->rekap->detail($id));
+    }
+
+    /** GET /admin/rekap-absensi/orang?peran=siswa|mentor&q&sekolah_id&course_id&dari&sampai&status&jenis&page: one row per person */
+    public function perOrang(Request $request): JsonResponse
+    {
+        $p = $this->rekap->perOrang($this->filters($request))->paginate(Tabel::PER_HALAMAN);
+
+        return response()->json([
+            'data' => collect($p->items())->map(fn ($u) => $this->rekap->orangRow($u))->values(),
+            'meta' => ['page' => $p->currentPage(), 'lastPage' => $p->lastPage(), 'total' => $p->total()],
+        ]);
+    }
+
+    /** GET /admin/rekap-absensi/orang/{user}: recap of one student or facilitator */
+    public function orang(int $user): JsonResponse
+    {
+        return response()->json($this->rekap->orang($user));
+    }
+
+    /** GET /admin/rekap-absensi/orang/{user}/riwayat?course_id&status&jenis&dari&sampai&page: their records, newest first */
+    public function riwayat(Request $request, int $user): JsonResponse
+    {
+        $p = $this->rekap->rows(['user_id' => $user] + $this->filters($request))->paginate(Tabel::PER_HALAMAN);
+
+        return response()->json([
+            'data' => collect($p->items())->map(fn ($a) => $this->rekap->row($a))->values(),
+            'meta' => ['page' => $p->currentPage(), 'lastPage' => $p->lastPage(), 'total' => $p->total()],
         ]);
     }
 

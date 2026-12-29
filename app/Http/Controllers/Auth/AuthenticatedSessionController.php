@@ -15,8 +15,15 @@ class AuthenticatedSessionController extends Controller
     /**
      * Display the login view.
      */
-    public function create(): View
+    public function create(Request $request): View|RedirectResponse
     {
+        // The SPA login replaces the old Blade form. Relative Location: a proxying domain is kept.
+        if (config('lms.spa_default')) {
+            $query = $request->getQueryString();
+
+            return redirect()->away('/app/login'.($query ? '?'.$query : ''));
+        }
+
         return view('auth.login');
     }
 

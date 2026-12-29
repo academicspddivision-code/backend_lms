@@ -528,7 +528,7 @@ class UserController extends Controller
                         $insertScratchCreds[] = [
                             'user_id' => $userId,
                             'scratch_username' => $r['scratch_username'],
-                            'scratch_password' => $r['scratch_password'],
+                            'scratch_password' => StudentScratchCredentials::enkripsi($r['scratch_password']),
                             'credentials_created_at' => $now,
                             'credentials_updated_at' => $now,
                             'created_at' => $now,
@@ -620,7 +620,7 @@ class UserController extends Controller
                 $insertData[] = [
                     'user_id' => $userId,
                     'scratch_username' => $username,
-                    'scratch_password' => $password,
+                    'scratch_password' => StudentScratchCredentials::enkripsi($password),
                     'credentials_created_at' => $now,
                     'credentials_updated_at' => $now,
                     'created_at' => $now,

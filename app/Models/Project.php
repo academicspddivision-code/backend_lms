@@ -17,6 +17,7 @@ class Project extends Model
         'html_code',
         'css_code',
         'js_code',
+        'link_scratch',
     ];
 
     public function user()

@@ -17,7 +17,10 @@ class AssignmentSubmission extends Model
         'catatan',
         'nilai',
         'feedback',
+        'jawaban',
     ];
+
+    protected $casts = ['jawaban' => 'array'];
 
     public function assignment()
     {

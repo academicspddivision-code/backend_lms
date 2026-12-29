@@ -23,12 +23,18 @@ class CustomVerifyEmail extends VerifyEmailBase
 
     protected function verificationUrl($notifiable)
     {
-        return URL::temporarySignedRoute(
-            'verification.verify', 
-            Carbon::now()->addMinutes(60), 
-            ['id' => $notifiable->getKey(),
-            'hash' => sha1($notifiable->getEmailForVerification()),
-            ]
+        // Signed without the host: the link opens on the domain users log in on (LMS_FRONTEND_URL)
+        $path = URL::temporarySignedRoute(
+            'verification.verify',
+            Carbon::now()->addMinutes(60),
+            [
+                'id' => $notifiable->getKey(),
+                'hash' => sha1($notifiable->getEmailForVerification()),
+            ],
+            false
         );
+        $frontend = config('lms.frontend_url');
+
+        return $frontend ? $frontend.$path : url($path);
     }
 }

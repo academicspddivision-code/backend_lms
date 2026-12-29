@@ -38,6 +38,8 @@ class Course extends Model
         'tanggal_selesai',
         'silabus',
         'rpp',
+        'tipe_kelas',
+        'jadwal',
     ];
 
     protected $casts = [
@@ -155,6 +157,7 @@ class Course extends Model
         return $this->belongsToMany(User::class, 'enrollments', 'course_id', 'user_id');
     }
 
+    /** Published assignments only: this relation feeds the student pages, which must not show drafts. */
     public function assignments()
     {
         return $this->hasManyThrough(
@@ -164,7 +167,7 @@ class Course extends Model
             'meeting_id',      // Foreign key on the final (Assignments) table relating to the Meeting
             'id',              // Local key on the Course model (default is 'id')
             'id'               // Local key on the Meeting model (default is 'id')
-        );
+        )->where('assignments.status', 'terbit');
     }
 
     

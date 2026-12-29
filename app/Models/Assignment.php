@@ -15,11 +15,26 @@ class Assignment extends Model
         'deskripsi',
         'file_attachment',
         'deadline',
+        'tipe',
+        'status',
+        'published_at',
+        'soal',
     ];
+
+    /** Holds the answer key, so it never leaves through toArray()/JSON by accident. */
+    protected $hidden = ['soal'];
 
     protected $casts = [
         'deadline' => 'datetime',
+        'published_at' => 'datetime',
+        'soal' => 'array',
     ];
+
+    /** What students may see: drafts are for the mentor only. */
+    public function scopeTerbit($query)
+    {
+        return $query->where('assignments.status', 'terbit');
+    }
 
     public function meeting()
     {

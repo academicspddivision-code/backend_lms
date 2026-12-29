@@ -4,22 +4,32 @@ namespace App\Services;
 
 use App\Models\Activity;
 use App\Models\Certificate;
+use App\Models\CertificateTemplate;
 use App\Models\Course;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 /** Issue, revoke, re-issue and render certificates. The PDF is made on request, so it always matches the record. */
 class SertifikatService
 {
+    /** What a template text may contain => what it means (shown in the template editor). */
+    public const PLACEHOLDER = [
+        '{{nama_siswa}}' => 'Nama penerima', '{{kode_sertifikat}}' => 'Kode sertifikat', '{{kursus}}' => 'Kursus / judul',
+        '{{tanggal}}' => 'Tanggal terbit', '{{periode}}' => 'Periode kursus', '{{sekolah}}' => 'Sekolah siswa',
+        '{{penandatangan}}' => 'Penandatangan', '{{jabatan}}' => 'Jabatan penandatangan',
+    ];
+
     /**
      * One certificate per student for a course or an activity. A student who already holds a valid
      * one is skipped, never given a second.
      *
-     * @param  array  $d  course_id|activities_id, user_ids, tanggal_terbit, penandatangan, jabatan_penandatangan, judul?
+     * @param  array  $d  course_id|activities_id, user_ids, tanggal_terbit, penandatangan, jabatan_penandatangan, judul?,
+     *                    template_id?, khusus? [user_id => [nama?, kode?]]
      * @return array{dibuat:Certificate[], dilewati:array}
      */
     public function terbitkan(array $d, int $adminId): array
@@ -41,7 +51,8 @@ class SertifikatService
 
                     continue;
                 }
-                $dibuat[] = $this->buat($d + ['nama_penerima' => $u->name], $u->id, $judul, $nomor(), $adminId);
+                $k = $d['khusus'][$u->id] ?? [];
+                $dibuat[] = $this->buat(['nama_penerima' => trim($k['nama'] ?? '') ?: $u->name] + $d, $u->id, $judul, trim($k['kode'] ?? '') ?: $nomor(), $adminId);
             }
 
             return compact('dibuat', 'dilewati');
@@ -69,7 +80,7 @@ class SertifikatService
             }
             $judul = ($d['judul'] ?? null) ?: ($lama->judul ?: ($lama->course?->nama_kelas ?? $lama->activity?->nama_kegiatan ?? 'Sertifikat'));
 
-            return $this->buat($d + $ref + ['nama_penerima' => $lama->nama_penerima ?: $lama->user?->name, 'replaces_id' => $lama->id],
+            return $this->buat($d + $ref + ['nama_penerima' => $lama->nama_penerima ?: $lama->user?->name, 'template_id' => $lama->template_id, 'replaces_id' => $lama->id],
                 $lama->user_id, $judul, $nomor(), $adminId);
         }, 3);
     }
@@ -96,6 +107,7 @@ class SertifikatService
             'judul' => $judul,
             'penandatangan' => $d['penandatangan'],
             'jabatan_penandatangan' => $d['jabatan_penandatangan'] ?? null,
+            'template_id' => $d['template_id'] ?? null,
             'sumber' => 'sistem',
             'issued_by' => $adminId,
             'replaces_id' => $d['replaces_id'] ?? null,
@@ -141,8 +153,65 @@ class SertifikatService
         $url = self::verifyUrl($c->verify_token);
         $qr = $url ? 'data:image/svg+xml;base64,'.base64_encode(QrCode::format('svg')->size(240)->margin(1)->errorCorrection('M')->generate($url)) : null;
 
+        if ($c->template_id && $c->template) {
+            return $this->pdfTemplate($c, $c->template, $qr);
+        }
+
         return Pdf::loadView('sertifikat.pdf', ['c' => $c, 'qr' => $qr, 'lembaga' => config('lms.nama_lembaga')])
             ->setPaper('a4', 'landscape')->setOption('isHtml5ParserEnabled', true)->output();
+    }
+
+    /** Values of the placeholders for one certificate. */
+    private function nilai(Certificate $c): array
+    {
+        $tgl = fn ($v) => $v ? Carbon::parse($v)->locale('id')->translatedFormat('j F Y') : '';
+        $k = $c->course;
+        $sekolah = $c->user_id ? ($c->user?->sekolah?->nama_sekolah ?? '') : 'Nama Sekolah';
+
+        return [
+            '{{nama_siswa}}' => $c->nama_penerima ?: (string) $c->user?->name, '{{kode_sertifikat}}' => (string) $c->kode_sertifikat,
+            '{{kursus}}' => $c->judul ?: (string) ($k?->nama_kelas ?? $c->activity?->nama_kegiatan), '{{tanggal}}' => $tgl($c->tanggal_terbit),
+            '{{periode}}' => $k ? $tgl($k->waktu_mulai).' - '.$tgl($k->waktu_akhir) : $tgl($c->tanggal_terbit), '{{sekolah}}' => $sekolah,
+            '{{penandatangan}}' => (string) $c->penandatangan, '{{jabatan}}' => (string) $c->jabatan_penandatangan,
+        ];
+    }
+
+    private function pdfTemplate(Certificate $c, CertificateTemplate $t, ?string $qr): string
+    {
+        [$lebar, $tinggi] = $t->orientasi === 'portrait' ? [210, 297] : [297, 210];
+        $nilai = $this->nilai($c);
+        $latar = Storage::disk('local')->get($t->background_path);
+        abort_if($latar === null, 404, 'Gambar latar template tidak ditemukan di server. Unggah ulang di tab Template.');
+        $elemen = array_map(function ($f) use ($nilai, $lebar, $tinggi) {
+            $f['teks'] = trim(strtr((string) ($f['teks'] ?? ''), $nilai));
+            [$f['x'], $f['y'], $f['w']] = [$f['x'] * $lebar / 100, $f['y'] * $tinggi / 100, $f['w'] * $lebar / 100];
+            if ($f['jenis'] === 'teks' && $f['sebaris']) {
+                $f = self::muatkan($f);
+            }
+
+            return $f;
+        }, $t->fields);
+
+        return Pdf::loadView('sertifikat.template', ['elemen' => $elemen, 'lebar' => $lebar, 'tinggi' => $tinggi, 'qr' => $qr,
+            'latar' => 'data:image/jpeg;base64,'.base64_encode($latar), 'cap' => $c->revoked_at ? 'DICABUT' : ($c->exists ? null : 'CONTOH')])
+            ->setPaper('a4', $t->orientasi)->setOption('isHtml5ParserEnabled', true)->output();
+    }
+
+    /** A long name gets smaller letters instead of running out of its box. */
+    private static function muatkan(array $f): array
+    {
+        $b = imagettfbbox($f['ukuran'], 0, storage_path('fonts/Montserrat-'.($f['tebal'] ? 'Bold' : 'Regular').'.ttf'), $f['teks']);
+        // GD measures at 96 dpi: pixels * 0.75 = points
+        $lebar = ($b[2] - $b[0]) * 0.75 + mb_strlen($f['teks']) * $f['spasi'];
+        $muat = $f['w'] / 25.4 * 72 * 0.98;
+        if ($lebar > $muat) {
+            $r = $muat / $lebar;
+            $f['y'] += $f['ukuran'] * (1 - $r) * 0.6 * 25.4 / 72; // keep the middle of the line where it was
+            $f['ukuran'] = round($f['ukuran'] * $r, 2);
+            $f['spasi'] = round($f['spasi'] * $r, 2);
+        }
+
+        return $f;
     }
 
     public static function namaFile(Certificate $c): string

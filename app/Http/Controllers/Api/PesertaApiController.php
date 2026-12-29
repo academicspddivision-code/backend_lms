@@ -90,7 +90,7 @@ class PesertaApiController extends Controller
                     ->filter()
                     ->map(fn ($url, $i) => ($m = $this->media($url)) ? array_merge($m, [
                         'id' => "lesson-{$l->id}-{$i}",
-                        'title' => $l->judul,
+                        'title' => $l->judul ?: 'Video pertemuan '.$l->pertemuan_ke,
                         'channel' => $l->course?->nama_kelas ?? 'Anagata Academy',
                         'duration' => $m['source'] === 'zoom' ? 'Live Session' : 'Video',
                         'watched' => 0,
@@ -119,7 +119,7 @@ class PesertaApiController extends Controller
                 'title' => 'Pertemuan '.$m->pertemuan.': '.$m->judul,
                 'desc' => ($courseNames[$m->course_id] ?? '').($m->jam_mulai ? ' · '.$this->jam($m->jam_mulai) : ''),
             ]);
-        $deadlineEvents = Assignment::whereIn('meeting_id', Meeting::whereIn('course_id', $courses->pluck('id'))->select('id'))
+        $deadlineEvents = Assignment::terbit()->whereIn('meeting_id', Meeting::whereIn('course_id', $courses->pluck('id'))->select('id'))
             ->whereBetween('deadline', [$from, $to])->get()
             ->map(fn ($a) => [
                 'date' => Carbon::parse($a->deadline)->toDateString(),
@@ -235,119 +235,6 @@ class PesertaApiController extends Controller
         })->values());
     }
 
-    /** GET /api/v1/peserta/materi?course_id=  (MateriTugas) */
-    public function materi(Request $request): JsonResponse
-    {
-        $user = $request->user();
-        $courses = $this->enrolledCourses($user->id);
-        $courseId = (int) ($request->query('course_id') ?: $courses->first()?->id);
-        abort_unless(! $courseId || $courses->contains('id', $courseId), 403);
-
-        $lessons = Lesson::where('course_id', $courseId)->orderBy('pertemuan_ke')->orderBy('id')->get();
-        $meetings = Meeting::where('course_id', $courseId)->orderBy('pertemuan')->get()->keyBy('id');
-
-        $items = [];
-        foreach ($lessons as $l) {
-            $no = (int) ($l->pertemuan_ke ?: ($meetings[$l->pertemuan_id]->pertemuan ?? 0));
-            $pTitle = "Pertemuan {$no}: ".($meetings[$l->pertemuan_id]->judul ?? $l->judul);
-            $links = collect([$l->video_url1, $l->video_url2, $l->video_url3])->filter()->values();
-            $files = collect([$l->file_materi1, $l->file_materi2, $l->file_materi3, $l->file_materi4, $l->file_materi5])
-                ->filter()->map(fn ($f) => $this->storageUrl($f))->values();
-            $attach = collect([$l->attachment_url1, $l->attachment_url2, $l->attachment_url3])->filter()->values();
-
-            if ($links->isEmpty()) {
-                $items[] = [
-                    'id' => "l{$l->id}", 'lessonId' => $l->id, 'pertemuan' => $no, 'pertemuanTitle' => $pTitle,
-                    'title' => $l->judul, 'type' => 'Materi', 'duration' => 'Materi', 'source' => 'slide',
-                    'description' => mb_strimwidth(strip_tags((string) $l->konten), 0, 160, '…'),
-                    'konten' => $l->konten, 'files' => $files, 'attachments' => $attach,
-                ];
-            }
-            foreach ($links as $i => $url) {
-                $m = $this->media($url);
-                $items[] = array_merge($m, [
-                    'id' => "l{$l->id}-{$i}", 'lessonId' => $l->id, 'pertemuan' => $no, 'pertemuanTitle' => $pTitle,
-                    'title' => $l->judul.($links->count() > 1 ? ' ('.($i + 1).')' : ''),
-                    'type' => $m['source'] === 'zoom' ? 'Zoom Live' : 'Video',
-                    'duration' => $m['source'] === 'zoom' ? 'Live' : 'Video',
-                    'description' => mb_strimwidth(strip_tags((string) $l->konten), 0, 160, '…'),
-                    'konten' => $l->konten, 'files' => $files, 'attachments' => $attach,
-                ]);
-            }
-        }
-
-        $assignments = Assignment::whereIn('meeting_id', $meetings->keys())
-            ->with(['meeting:id,pertemuan,judul', 'submissions' => fn ($q) => $q->where('user_id', $user->id)])
-            ->orderBy('deadline')->get()
-            ->map(fn (Assignment $a) => [
-                'id' => $a->id,
-                'judul' => $a->judul,
-                'deskripsi' => $a->deskripsi,
-                'pertemuan' => $a->meeting?->pertemuan,
-                'deadline' => $a->deadline,
-                'file' => $this->storageUrl($a->file_attachment),
-                'submission' => ($s = $a->submissions->first()) ? [
-                    'id' => $s->id, 'file' => $this->storageUrl($s->file_submission), 'link_scratch' => $s->link_scratch,
-                    'catatan' => $s->catatan, 'nilai' => $s->nilai, 'feedback' => $s->feedback,
-                    'submitted_at' => optional($s->created_at)->toDateTimeString(),
-                ] : null,
-            ]);
-
-        $course = $courses->firstWhere('id', $courseId);
-
-        return response()->json([
-            'courses' => $courses->map(fn ($c) => [
-                'id' => $c->id, 'title' => $c->nama_kelas, 'mentor' => $c->mentor?->name,
-                'category' => $c->kategori?->nama_kategori, 'meetings' => $c->meetings_count, 'lessons' => $c->lessons_count,
-            ])->values(),
-            'course' => $course ? [
-                'id' => $course->id, 'title' => $course->nama_kelas, 'description' => strip_tags((string) $course->deskripsi),
-                'mentor' => $course->mentor?->name, 'level' => $course->level,
-                'category' => $course->kategori?->nama_kategori, 'program' => $course->program?->nama_program,
-                'meetings' => $course->meetings_count,
-                'rppUrl' => $course->rpp_drive_link,
-                'silabusUrl' => $this->storageUrl($course->silabus_pdf),
-                'hasCertificate' => Certificate::berlaku()->where('user_id', $user->id)->where('course_id', $course->id)->exists(),
-                'pertemuan' => $meetings->values()->map(fn ($m) => [
-                    'id' => $m->id, 'no' => $m->pertemuan, 'judul' => $m->judul, 'deskripsi' => strip_tags((string) $m->description),
-                    'tanggal' => $m->tanggal_pelaksanaan ? Carbon::parse($m->tanggal_pelaksanaan)->format('d M Y') : null,
-                ]),
-            ] : null,
-            'lessons' => $items,
-            'assignments' => $assignments,
-        ]);
-    }
-
-    /** POST /api/v1/peserta/tugas/{assignment}  (upload a file and/or Scratch link) */
-    public function submitTugas(Request $request, Assignment $assignment): JsonResponse
-    {
-        $user = $request->user();
-        $courseId = $assignment->meeting?->course_id;
-        abort_unless($courseId && Enrollment::where('user_id', $user->id)->where('course_id', $courseId)->exists(), 403);
-
-        $data = $request->validate([
-            'file_submission' => 'nullable|file|max:10240',
-            'link_scratch' => 'nullable|url|max:500',
-            'catatan' => 'nullable|string|max:2000',
-        ]);
-        if (! $request->hasFile('file_submission') && empty($data['link_scratch'])) {
-            return response()->json(['message' => 'Unggah file atau isi link project.'], 422);
-        }
-
-        $sub = AssignmentSubmission::firstOrNew(['assignment_id' => $assignment->id, 'user_id' => $user->id]);
-        if ($request->hasFile('file_submission')) {
-            if ($sub->file_submission) {
-                Storage::disk('public')->delete($sub->file_submission);
-            }
-            $sub->file_submission = $request->file('file_submission')->store('submissions', 'public');
-        }
-        $sub->link_scratch = $data['link_scratch'] ?? $sub->link_scratch;
-        $sub->catatan = $data['catatan'] ?? $sub->catatan;
-        $sub->save();
-
-        return response()->json(['ok' => true, 'id' => $sub->id]);
-    }
-
     /**
      * POST /api/v1/peserta/projects  {course_id, title, html_code, css_code?, js_code?}
      * Web project from the in-browser editor (table projects, same as ProjectController@storeCourse).
@@ -357,16 +244,18 @@ class PesertaApiController extends Controller
         $data = $request->validate([
             'course_id' => 'required|integer|exists:courses,id',
             'title' => 'required|string|max:255',
-            'html_code' => 'required|string|max:500000',
+            'html_code' => 'nullable|required_without:link_scratch|string|max:500000',
             'css_code' => 'nullable|string|max:200000',
             'js_code' => 'nullable|string|max:200000',
-        ]);
+            'link_scratch' => ['nullable', 'string', 'max:255', 'regex:#^https://scratch\.mit\.edu/projects/\d+(/(editor|fullscreen))?/?$#'],
+        ], ['link_scratch.regex' => 'Gunakan link project Scratch, contoh: https://scratch.mit.edu/projects/123456789', 'required_without' => 'Isi kode atau link project Scratch.', 'title.required' => 'Judul project wajib diisi.']);
         $user = $request->user();
         abort_unless(Enrollment::where('user_id', $user->id)->where('course_id', $data['course_id'])->exists(), 403);
 
         $project = \App\Models\Project::updateOrCreate(
             ['user_id' => $user->id, 'course_id' => $data['course_id'], 'title' => $data['title']],
-            ['html_code' => $data['html_code'], 'css_code' => $data['css_code'] ?? '', 'js_code' => $data['js_code'] ?? '']
+            ! empty($data['link_scratch']) ? ['link_scratch' => $data['link_scratch'], 'html_code' => '', 'css_code' => '', 'js_code' => '']
+                : ['html_code' => $data['html_code'], 'css_code' => $data['css_code'] ?? '', 'js_code' => $data['js_code'] ?? '', 'link_scratch' => null]
         );
 
         return response()->json(['ok' => true, 'id' => $project->id, 'message' => 'Project tersimpan.']);
@@ -397,6 +286,7 @@ class PesertaApiController extends Controller
                 'duration' => $meetings ? ($meetings * 1.5).' Jam' : '-',
                 // Relative URLs (Blade routes, owner-checked): an absolute APP_URL would switch host and drop the session.
                 'pdfAvailable' => $r->pdf_path && Storage::disk('public')->exists($r->pdf_path),
+                'lampiranUrl' => \App\Models\EraportEntry::where('batch_id', $r->batch_id)->where('user_id', $r->user_id)->whereNotNull('lampiran_path')->exists() ? "/api/v1/peserta/eraport/{$r->id}/lampiran" : null,
                 'downloadUrl' => route('peserta.eraport.download', $r->id, false),
                 'viewUrl' => route('peserta.eraport.show', $r->id, false),
             ];
@@ -411,7 +301,7 @@ class PesertaApiController extends Controller
         $certs = Certificate::berlaku()->where('user_id', $user->id)->count();
         $att = Attendance::where('user_id', $user->id)->selectRaw("SUM(status='Hadir') h, COUNT(*) t")->first();
         $assign = AssignmentSubmission::where('user_id', $user->id)->count();
-        $totalAssign = Assignment::whereIn('meeting_id', DB::table('meetings')
+        $totalAssign = Assignment::terbit()->whereIn('meeting_id', DB::table('meetings')
             ->whereIn('course_id', Enrollment::where('user_id', $user->id)->pluck('course_id'))->pluck('id'))->count();
 
         $ach = fn ($title, $desc, $done, $total) => [
@@ -472,6 +362,7 @@ class PesertaApiController extends Controller
             ->get()->keyBy('cid');
 
         $tugasTotal = DB::table('assignments')->join('meetings', 'meetings.id', '=', 'assignments.meeting_id')
+            ->where('assignments.status', 'terbit')
             ->whereIn('meetings.course_id', $ids)->groupBy('meetings.course_id')
             ->selectRaw('meetings.course_id cid, COUNT(*) n')->pluck('n', 'cid');
         $tugasDone = DB::table('assignment_submissions')
@@ -727,6 +618,26 @@ class PesertaApiController extends Controller
         ])->save();
 
         return response()->json(['ok' => true, 'id' => $a->id, 'message' => 'Absensi berhasil disimpan.']);
+    }
+
+    /** GET /api/v1/peserta/eraport/{eraport}/lampiran : PDF the admin attached, only once the rapor is out */
+    public function lampiranRapor(Request $request, int $eraport)
+    {
+        $r = Eraport::where('user_id', $request->user()->id)->where('status', 'PUBLISHED')->findOrFail($eraport);
+        $e = \App\Models\EraportEntry::where('batch_id', $r->batch_id)->where('user_id', $r->user_id)->firstOrFail();
+        abort_unless($e->lampiran_path && Storage::disk('local')->exists($e->lampiran_path), 404, 'Lampiran tidak tersedia.');
+
+        return Storage::disk('local')->download($e->lampiran_path, 'lampiran-rapor.pdf');
+    }
+
+    /** GET /api/v1/peserta/scratch : the student's own Scratch account */
+    public function scratch(Request $request): JsonResponse
+    {
+        $a = \App\Models\StudentScratchCredentials::where('user_id', $request->user()->id)->first();
+
+        return response()->json($a && $a->scratch_username ? [
+            'username' => $a->scratch_username, 'password' => $a->scratch_password, 'profil' => \App\Services\AkunScratchService::profil($a->scratch_username),
+        ] : null)->header('Cache-Control', 'no-store');
     }
 
     /** GET /api/v1/peserta/sertifikat */

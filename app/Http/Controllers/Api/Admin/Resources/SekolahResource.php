@@ -15,7 +15,7 @@ class SekolahResource extends Resource
 {
     protected string $model = Sekolah::class;
 
-    protected array $search = ['nama_sekolah', 'alamat'];
+    protected array $search = ['nama_sekolah', 'alamat', 'npsn'];
 
     protected array $with = ['jenjang:id,nama_jenjang'];
 
@@ -25,7 +25,7 @@ class SekolahResource extends Resource
 
     public bool $softDeletes = true;
 
-    protected array $labels = ['nama_sekolah' => 'Nama sekolah', 'alamat' => 'Alamat', 'jenjang_id' => 'Jenjang', 'pic_ids' => 'PIC'];
+    protected array $labels = ['nama_sekolah' => 'Nama sekolah', 'npsn' => 'NPSN', 'alamat' => 'Alamat', 'jenjang_id' => 'Jenjang', 'pic_ids' => 'PIC'];
 
     protected function filter(Builder $q, Request $request): void
     {
@@ -41,6 +41,7 @@ class SekolahResource extends Resource
         return [
             'id' => $s->id,
             'nama_sekolah' => $s->nama_sekolah,
+            'npsn' => $s->npsn,
             'alamat' => $s->alamat === '-' ? '' : $s->alamat,
             'jenjang_id' => $s->jenjang_id,
             'jenjang' => $s->jenjang?->nama_jenjang,
@@ -57,6 +58,7 @@ class SekolahResource extends Resource
     {
         return [
             'nama_sekolah' => ['required', 'string', 'max:255'],
+            'npsn' => ['nullable', 'regex:/^\d{8}$/', Rule::unique('sekolah', 'npsn')->ignore($m?->id)],
             'alamat' => ['nullable', 'string', 'max:1000'],
             'jenjang_id' => ['required', 'integer', 'exists:jenjang,id'],
             'pic_ids' => ['nullable', 'array'],
@@ -68,6 +70,7 @@ class SekolahResource extends Resource
     {
         $s->forceFill([
             'nama_sekolah' => $data['nama_sekolah'],
+            'npsn' => array_key_exists('npsn', $data) ? $data['npsn'] : $s->npsn,
             'alamat' => trim((string) ($data['alamat'] ?? '')) ?: '-', // column is NOT NULL
             'jenjang_id' => $data['jenjang_id'],
         ])->save();

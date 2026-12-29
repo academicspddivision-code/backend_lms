@@ -22,6 +22,7 @@ use App\Models\Sekolah;
 use App\Models\Semester;
 use App\Models\User;
 use App\Services\KelayakanService;
+use App\Support\Tabel;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -284,7 +285,7 @@ class AdminActionController extends Controller
         if ($term !== '') {
             $q->where(fn ($w) => $w->where('nama_kelas', 'like', "%{$term}%")->orWhereHas('mentor', fn ($u) => $u->where('name', 'like', "%{$term}%")));
         }
-        $p = $q->latest()->paginate(12)->withQueryString();
+        $p = $q->latest()->paginate(Tabel::PER_HALAMAN)->withQueryString();
 
         return response()->json([
             'data' => collect($p->items())->map(fn ($c) => [
@@ -343,7 +344,7 @@ class AdminActionController extends Controller
         if ($request->filled('status')) {
             $q->where('status', $request->status);
         }
-        $p = $q->orderByDesc('created_at')->paginate(15)->withQueryString();
+        $p = $q->orderByDesc('created_at')->paginate(Tabel::PER_HALAMAN)->withQueryString();
 
         $out = [
             'data' => collect($p->items())->map(fn ($c) => [
@@ -409,6 +410,39 @@ class AdminActionController extends Controller
         );
 
         return response()->json(['ok' => true, 'message' => 'Nilai tersimpan.']);
+    }
+
+    /** PUT /admin/laporan-nilai/{course}/nilai-massal {nilai: [{peserta_id, meeting_id, creativity_score, design_score, program_score}]} */
+    public function laporanNilaiMassal(Request $request, int $course): JsonResponse
+    {
+        $c = Course::findOrFail($course);
+        $score = ['present', 'nullable', 'numeric', 'min:0', 'max:100'];
+        $rows = $request->validate([
+            'nilai' => ['required', 'array', 'min:1', 'max:3000'],
+            'nilai.*.peserta_id' => ['required', 'integer'], 'nilai.*.meeting_id' => ['required', 'integer'],
+            'nilai.*.creativity_score' => $score, 'nilai.*.design_score' => $score, 'nilai.*.program_score' => $score,
+        ], ['nilai.required' => 'Belum ada nilai yang diubah.', 'numeric' => 'Nilai harus berupa angka.', 'min' => 'Nilai minimal 0.', 'max' => 'Nilai maksimal 100.'])['nilai'];
+        $peserta = $c->enrollments()->pluck('user_id')->flip();
+        $pertemuan = $c->meetings()->pluck('id')->flip();
+        foreach ($rows as $r) {
+            abort_unless(isset($peserta[$r['peserta_id']], $pertemuan[$r['meeting_id']]), 422, 'Ada peserta atau pertemuan yang sudah tidak ada di kursus ini. Muat ulang halaman.');
+        }
+        DB::transaction(function () use ($rows, $request) {
+            foreach ($rows as $r) {
+                $v = array_intersect_key($r, array_flip(['creativity_score', 'design_score', 'program_score']));
+                $isi = array_filter($v, fn ($x) => $x !== null);
+                // The unique key also covers a score that was soft-deleted earlier: bring that one back
+                $s = Score::withTrashed()->firstOrNew(['meeting_id' => $r['meeting_id'], 'peserta_id' => $r['peserta_id']]);
+                if (! $s->exists && ! $isi) {
+                    continue;
+                }
+                $s->fill($v + ['total_score' => $isi ? array_sum($isi) / count($isi) : null, 'mentor_id' => $s->mentor_id ?: $request->user()->id]);
+                $s->deleted_at = null;
+                $s->save();
+            }
+        });
+
+        return response()->json(['ok' => true, 'message' => count($rows).' nilai tersimpan.']);
     }
 
     // ================================================================ kenaikan kelas/semester (bridge)
@@ -613,7 +647,7 @@ class AdminActionController extends Controller
         if ($term !== '') {
             $q->where(fn ($w) => $w->where('semester_label', 'like', "%{$term}%")->orWhereHas('course', fn ($c) => $c->where('nama_kelas', 'like', "%{$term}%")));
         }
-        $p = $q->paginate(20)->withQueryString();
+        $p = $q->paginate(Tabel::PER_HALAMAN)->withQueryString();
 
         return response()->json([
             'data' => collect($p->items())->map(fn ($b) => $this->batchRow($b))->values(),
@@ -658,8 +692,10 @@ class AdminActionController extends Controller
         $batch = EraportBatch::findOrFail($id);
         $d = app(EraportBatchController::class)->show($batch)->getData();
         $entries = $d['entries'];
-        $names = User::whereIn('id', collect($entries->items())->pluck('user_id')->merge(collect($entries->items())->pluck('mentor_id'))->filter()->unique())
-            ->pluck('name', 'id');
+        $orang = User::withTrashed()->with(['sekolah:id,nama_sekolah,npsn', 'jenjang:id,nama_jenjang', 'kelas:id,nama'])
+            ->whereIn('id', collect($entries->items())->pluck('user_id')->merge(collect($entries->items())->pluck('mentor_id'))->filter()->unique())
+            ->get(['id', 'name', 'nis', 'sekolah_id', 'jenjang_id', 'kelas_id'])->keyBy('id');
+        $names = $orang->pluck('name', 'id');
         $map = $d['eraportMap'];
         $s = $d['summary'];
         $kelayakan = function (EraportEntry $e) use ($s) {
@@ -681,6 +717,11 @@ class AdminActionController extends Controller
                 'id' => $e->id,
                 'nama' => $names[$e->user_id] ?? '#'.$e->user_id,
                 'mentor' => $names[$e->mentor_id] ?? null,
+                'nis' => $orang->get($e->user_id)?->nis,
+                'sekolah' => $orang->get($e->user_id)?->sekolah?->nama_sekolah,
+                'npsn' => $orang->get($e->user_id)?->sekolah?->npsn,
+                'kelas' => trim(($orang->get($e->user_id)?->jenjang?->nama_jenjang ?? '').' '.($orang->get($e->user_id)?->kelas?->nama ?? '')) ?: null,
+                'lampiran' => $e->lampiran_nama,
                 'nilaiProject' => $e->avg_project_score !== null ? (float) $e->avg_project_score : null,
                 'logika' => trim(($e->logic_score === null ? '' : (float) $e->logic_score).' '.($e->logic_predicate ?? '')) ?: null,
                 'kreativitas' => trim(($e->creativity_score === null ? '' : (float) $e->creativity_score).' '.($e->creativity_predicate ?? '')) ?: null,
