@@ -731,7 +731,7 @@ class AdminActionController extends Controller
                 'kelayakan' => $kelayakan($e),
                 'terkunci' => (bool) $e->locked_at,
                 'pdf' => (bool) ($map[$e->user_id]->pdf_path ?? null),
-                'pdfUrl' => $batch->status === 'PUBLISHED' ? route('api.v1.admin.eraport.entry-pdf', [$id, $e->id], false) : null,
+                'pdfUrl' => $batch->status === 'PUBLISHED' || ($map[$e->user_id]->status ?? null) === 'PUBLISHED' ? route('api.v1.admin.eraport.entry-pdf', [$id, $e->id], false) : null,
             ])->values(),
             'meta' => ['page' => $entries->currentPage(), 'lastPage' => $entries->lastPage(), 'total' => $entries->total()],
             'zipUrl' => $batch->status === 'PUBLISHED' ? route('api.v1.admin.eraport.zip', $id, false) : null,

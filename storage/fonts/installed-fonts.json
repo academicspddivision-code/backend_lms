@@ -1,6 +1,20 @@
 {
     "montserrat": {
-        "normal": "\/home\/u742748395\/domains\/ruanganagata.id\/public_html\/storage\/fonts\/montserrat_normal_a80b1bdd01e9aa2a6dd8624fbc2b5d0b",
-        "bold": "montserrat_bold_57104b3f978159b03b85a019b43685d3"
+        "normal": "montserrat_normal_a80b1bdd01e9aa2a6dd8624fbc2b5d0b",
+        "bold": "montserrat_bold_57104b3f978159b03b85a019b43685d3",
+        "italic": "Montserrat-Italic",
+        "bold_italic": "Montserrat-BoldItalic"
+    },
+    "poppins": {
+        "normal": "Poppins-Regular",
+        "bold": "Poppins-Bold",
+        "italic": "Poppins-Italic",
+        "bold_italic": "Poppins-BoldItalic"
+    },
+    "parisienne": {
+        "normal": "Parisienne-Regular",
+        "bold": "Parisienne-Regular",
+        "italic": "Parisienne-Regular",
+        "bold_italic": "Parisienne-Regular"
     }
 }

@@ -12,6 +12,7 @@ use App\Models\Lesson;
 use App\Models\LessonProgress;
 use App\Models\Meeting;
 use App\Models\Project;
+use App\Models\Score;
 use App\Services\SlideDeckService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -85,6 +86,8 @@ class LearningController extends Controller
             ->with(['meeting:id,pertemuan,judul', 'submissions' => fn ($q) => $q->where('user_id', $uid)])
             ->orderBy('deadline')->orderBy('id')->get()->map(fn ($a) => $this->presentAssignment($a));
 
+        $scores = Score::where('peserta_id', $uid)->whereIn('meeting_id', $meetings->pluck('id'))->get()->keyBy('meeting_id');
+
         // Older lessons only repeat the meeting number; without a match they are course-wide material
         $byNumber = $meetings->keyBy('pertemuan');
         $materials = $lessons->groupBy(fn ($l) => $l->pertemuan_id ?? $byNumber[$l->pertemuan_ke]->id ?? 0)
@@ -97,6 +100,11 @@ class LearningController extends Controller
             'date' => $this->tgl($m->tanggal_pelaksanaan, 'd M Y'),
             'materials' => $materials[$m->id] ?? [],
             'assignments' => $assignments->where('meeting_id', $m->id)->values(),
+            // Score and comment of the mentor for this meeting
+            'score' => ($s = $scores[$m->id] ?? null) ? [
+                'total' => $s->total_score, 'creativity' => $s->creativity_score, 'program' => $s->program_score, 'design' => $s->design_score,
+                'feedback' => $s->feedback,
+            ] : null,
             // Files the admin attached to the meeting itself
             'attachments' => collect($m->session?->lampiran ?? [])
                 ->filter(fn ($a) => preg_match('#^(https?://|/storage/)#i', $a['url'] ?? ''))

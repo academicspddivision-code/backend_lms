@@ -470,8 +470,10 @@ class SekolahApiController extends Controller
 
         $rows = $raports->map(function (Eraport $r) use ($entries, $sekolah) {
             $e = $entries[$r->batch_id.'-'.$r->user_id] ?? null;
-            $teknis = $e ? round(((float) $e->avg_project_score + (float) $e->logic_score) / 2) : 0;
-            $soft = $e ? (int) round((float) $e->creativity_score) : 0;
+            // A rapor typed in by the admin may have a predicate without a score: average only what exists
+            $rata = fn (...$v) => (int) round(collect($v)->filter(fn ($x) => $x !== null)->avg(fn ($x) => (float) $x) ?? 0);
+            $teknis = $rata($e?->avg_project_score, $e?->logic_score);
+            $soft = $rata($e?->creativity_score);
             $total = $e ? ($e->hadir_count + $e->izin_count + $e->sakit_count + $e->alpha_count) : 0;
             $kehadiran = $e ? $this->percent($e->hadir_count, $total) : 0;
             $status = fn ($v) => $v >= 90 ? 'Expert' : ($v >= 80 ? 'Profisien' : ($v >= 70 ? 'Kompeten' : 'Berkembang'));
@@ -483,7 +485,7 @@ class SekolahApiController extends Controller
                 'kelas' => trim(($r->student?->kelas?->nama ?? '').' • '.$sekolah, ' •'),
                 'program' => $r->batch?->course?->nama_kelas ?? '-',
                 'semester' => $r->batch?->semester_label ?? '-',
-                'rataRata' => (int) round(($teknis + $soft) / 2),
+                'rataRata' => $e?->creativity_score === null ? $teknis : (int) round(($teknis + $soft) / 2),
                 'peringkat' => 0,
                 'avatar' => null,
                 'initial' => $this->initials($r->student?->name),
@@ -493,8 +495,8 @@ class SekolahApiController extends Controller
                     'softSkill' => $soft,
                     'kehadiran' => $kehadiran,
                     'kompetensi' => $e ? [
-                        ['nama' => 'Logika & Pemrograman', 'nilai' => (int) $e->logic_score, 'status' => $e->logic_predicate ?: $status($e->logic_score), 'color' => 'bg-indigo-500'],
-                        ['nama' => 'Kreativitas', 'nilai' => (int) $e->creativity_score, 'status' => $e->creativity_predicate ?: $status($e->creativity_score), 'color' => 'bg-emerald-500'],
+                        ['nama' => 'Logika & Pemrograman', 'nilai' => $e->logic_score === null ? null : (int) $e->logic_score, 'status' => $e->logic_predicate ?: $status($e->logic_score), 'color' => 'bg-indigo-500'],
+                        ['nama' => 'Kreativitas', 'nilai' => $e->creativity_score === null ? null : (int) $e->creativity_score, 'status' => $e->creativity_predicate ?: $status($e->creativity_score), 'color' => 'bg-emerald-500'],
                         ['nama' => 'Rata-rata Project', 'nilai' => (int) $e->avg_project_score, 'status' => $status($e->avg_project_score), 'color' => 'bg-orange-500'],
                     ] : [],
                     'catatanMentor' => $e?->mentor_note,

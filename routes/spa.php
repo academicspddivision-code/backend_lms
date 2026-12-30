@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\Admin\CourseParticipantController as KursusPeserta;
 use App\Http\Controllers\Api\Admin\CourseSessionController as AdminSession;
 use App\Http\Controllers\Api\Admin\RaporEntryController as RaporEntry;
 use App\Http\Controllers\Api\Admin\RaporImportController as RaporImpor;
+use App\Http\Controllers\Api\Admin\RaporSiswaController as RaporSiswa;
 use App\Http\Controllers\Api\Admin\RekapAbsensiController as RekapAbsensi;
 use App\Http\Controllers\Api\Admin\ScratchAccountController as AkunScratch;
 use App\Http\Controllers\Api\Admin\SertifikatAdminController as Sertifikat;
@@ -96,6 +97,8 @@ Route::prefix('api/v1')->name('api.v1.')->middleware('throttle:120,1')->group(fu
         Route::get('/kegiatan', [PesertaApiController::class, 'kegiatan'])->name('kegiatan');
         Route::post('/projects', [PesertaApiController::class, 'simpanProject'])->name('projects.store');
         Route::get('/eraport', [PesertaApiController::class, 'eraport'])->name('eraport');
+        Route::get('/eraport/{eraport}', [PesertaApiController::class, 'lihatRapor'])->whereNumber('eraport')->name('eraport.lihat');
+        Route::get('/eraport/{eraport}/pdf', [PesertaApiController::class, 'pdfRapor'])->whereNumber('eraport')->name('eraport.pdf');
         Route::get('/eraport/{eraport}/lampiran', [PesertaApiController::class, 'lampiranRapor'])->whereNumber('eraport')->name('eraport.lampiran');
         Route::get('/scratch', [PesertaApiController::class, 'scratch'])->name('scratch');
         Route::get('/absensi', [PesertaApiController::class, 'riwayatAbsensi'])->name('absensi');
@@ -254,6 +257,11 @@ Route::prefix('api/v1')->name('api.v1.')->middleware('throttle:120,1')->group(fu
         Route::post('/infografis/resume/{aksi}', [AdminAction::class, 'infografisResume'])->whereIn('aksi', ['simpan', 'setujui', 'batal'])->name('infografis.resume');
 
         Route::get('/eraport/meta', [AdminAction::class, 'eraportMeta'])->name('eraport.meta');
+        Route::get('/eraport/siswa/meta', [RaporSiswa::class, 'meta'])->name('eraport.siswa-meta');
+        Route::get('/eraport/siswa', [RaporSiswa::class, 'index'])->name('eraport.siswa');
+        Route::get('/eraport/siswa/{user}/{course}', [RaporSiswa::class, 'show'])->whereNumber(['user', 'course'])->name('eraport.siswa-show');
+        Route::put('/eraport/siswa/{user}/{course}', [RaporSiswa::class, 'simpan'])->whereNumber(['user', 'course'])->name('eraport.siswa-simpan');
+        Route::post('/eraport/siswa/{user}/{course}/tarik', [RaporSiswa::class, 'tarik'])->whereNumber(['user', 'course'])->name('eraport.siswa-tarik');
         Route::get('/eraport/batch', [AdminAction::class, 'eraportBatches'])->name('eraport.batches');
         Route::post('/eraport/batch', [AdminAction::class, 'eraportBuat'])->name('eraport.buat');
         Route::get('/eraport/batch/{id}', [AdminAction::class, 'eraportShow'])->whereNumber('id')->name('eraport.show');
@@ -333,6 +341,7 @@ Route::prefix('api/v1')->name('api.v1.')->middleware('throttle:120,1')->group(fu
         Route::post('/absen-kursus', [MentorApiController::class, 'simpanAbsenKursus'])->name('absen.kursus.store');
         Route::get('/projects', [MentorApiController::class, 'projects'])->name('projects');
         Route::post('/submissions/{submission}/nilai', [MentorApiController::class, 'nilaiSubmission'])->name('submissions.nilai');
+        Route::get('/submissions/{submission}/file', [MentorApiController::class, 'submissionFile'])->whereNumber('submission')->name('submissions.file');
         Route::get('/kegiatan', [MentorApiController::class, 'kegiatan'])->name('kegiatan');
         Route::post('/kegiatan/{activity}/absen', [MentorApiController::class, 'absenKegiatan'])->name('kegiatan.absen');
         Route::get('/eraport', [MentorApiController::class, 'eraport'])->name('eraport');

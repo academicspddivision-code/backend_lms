@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -34,6 +35,7 @@ class CertificateTemplateController extends Controller
         return response()->json([
             'data' => CertificateTemplate::withCount('certificates')->orderByDesc('is_active')->orderByDesc('id')->get()->map(fn ($t) => $this->row($t)),
             'placeholder' => SertifikatService::PLACEHOLDER,
+            'huruf' => array_keys(SertifikatService::HURUF),
         ]);
     }
 
@@ -55,6 +57,7 @@ class CertificateTemplateController extends Controller
             'fields.*.w' => ['required', 'numeric', 'between:2,100'], 'fields.*.ukuran' => ['required', 'numeric', 'between:6,120'],
             'fields.*.warna' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'], 'fields.*.rata' => ['required', 'in:left,center,right'],
             'fields.*.tebal' => ['required', 'boolean'], 'fields.*.spasi' => ['required', 'numeric', 'between:0,30'], 'fields.*.sebaris' => ['required', 'boolean'],
+            'fields.*.huruf' => ['nullable', Rule::in(array_keys(SertifikatService::HURUF))], 'fields.*.miring' => ['nullable', 'boolean'],
         ], [
             'nama.required' => 'Nama template wajib diisi.', 'nama.max' => 'Nama maksimal 150 karakter.', 'background.required' => 'Pilih gambar latar.',
             'background.mimes' => 'Latar harus JPG atau PNG. Ekspor desain dari Canva sebagai PNG/JPG tanpa nama siswa.', 'background.max' => 'Gambar latar maksimal 8 MB.',
@@ -139,8 +142,9 @@ class CertificateTemplateController extends Controller
     public function background(int $id)
     {
         $t = CertificateTemplate::findOrFail($id);
-        abort_unless(Storage::disk('local')->exists($t->background_path), 404, 'Gambar latar tidak ditemukan di server.');
+        $gambar = $t->gambarLatar();
+        abort_if($gambar === null, 404, 'Gambar latar tidak ditemukan di server.');
 
-        return Storage::disk('local')->response($t->background_path, 'latar.jpg', ['Cache-Control' => 'private, max-age=86400']);
+        return response($gambar, 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'private, max-age=86400']);
     }
 }

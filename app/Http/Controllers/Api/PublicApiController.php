@@ -31,6 +31,8 @@ class PublicApiController extends Controller
             'status' => $c->revoked_at ? 'Dicabut' : $c->status,
             'nama' => $c->nama_penerima,
             'judul' => $c->judul,
+            'level' => $c->isian['level'] ?? null,
+            'predikat' => $c->isian['predikat'] ?? null,
             'tipe' => $c->course_id ? 'Kursus' : 'Kegiatan',
             'nomor' => $c->kode_sertifikat,
             'tanggal' => $c->tanggal_terbit?->toDateString(),

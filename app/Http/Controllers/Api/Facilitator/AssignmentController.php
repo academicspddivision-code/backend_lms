@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Facilitator;
 
 use App\Http\Controllers\Api\Concerns\FindsOwnCourse;
 use App\Http\Controllers\Api\Concerns\FormatsLms;
+use App\Http\Controllers\Api\Concerns\PresentsSubmission;
 use App\Http\Controllers\Api\Concerns\StoresMaterials;
 use App\Http\Controllers\Controller;
 use App\Models\Assignment;
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\Storage;
 /** Tasks and quizzes. status = draft is only visible to the mentor (Assignment::terbit()). */
 class AssignmentController extends Controller
 {
-    use FindsOwnCourse, FormatsLms, StoresMaterials;
+    use FindsOwnCourse, FormatsLms, PresentsSubmission, StoresMaterials;
 
     /** GET /api/v1/classes/{id}/assignments */
     public function index(Request $request, int $id): JsonResponse
@@ -125,24 +126,25 @@ class AssignmentController extends Controller
         return response()->json(['ok' => true, 'message' => "\"{$a->judul}\" diterbitkan.", 'data' => $this->present($a)]);
     }
 
-    /** GET /api/v1/assignments/{id}/submissions  (every enrolled student, submitted or not) */
+    /** GET /api/v1/assignments/{id}/submissions  (every enrolled student, plus those who answered and left the class) */
     public function submissions(Request $request, int $id): JsonResponse
     {
         $a = $this->ownAssignment($request, $id);
-        $subs = $a->submissions()->get()->keyBy('user_id');
+        $subs = $a->submissions()->with('user:id,name')->get()->each(fn ($s) => $s->setRelation('assignment', $a))->keyBy('user_id');
+        $peserta = Enrollment::with('user:id,name')->where('course_id', $a->meeting->course_id)->get()->pluck('user')->filter()->keyBy('id');
+        $semua = $peserta->union($subs->pluck('user')->filter()->keyBy('id'));
 
         return response()->json([
             'tugas' => $this->present($a),
-            'siswa' => Enrollment::with('user:id,name')->where('course_id', $a->meeting->course_id)->get()->filter(fn ($e) => $e->user)
-                ->sortBy(fn ($e) => mb_strtolower($e->user->name))->map(function ($e) use ($subs) {
-                    $s = $subs[$e->user_id] ?? null;
+            'siswa' => $semua->sortBy(fn ($u) => mb_strtolower($u->name))->map(function ($u) use ($subs, $peserta) {
+                $s = $subs[$u->id] ?? null;
 
-                    return [
-                        'id' => $e->user_id, 'nama' => $e->user->name,
-                        'submissionId' => $s?->id, 'nilai' => $s?->nilai, 'feedback' => $s?->feedback,
-                        'file' => $this->storageUrl($s?->file_submission), 'link' => $s?->link_scratch, 'catatan' => $s?->catatan,
-                    ];
-                })->values(),
+                return [
+                    'id' => $u->id, 'nama' => $u->name, 'keluar' => ! isset($peserta[$u->id]),
+                    'submissionId' => $s?->id, 'nilai' => $s?->nilai, 'feedback' => $s?->feedback,
+                    'jawaban' => $s ? $this->presentJawaban($s) : null,
+                ];
+            })->values(),
         ]);
     }
 

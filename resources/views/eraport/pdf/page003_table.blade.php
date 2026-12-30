@@ -4,278 +4,89 @@
   <meta charset="utf-8">
   <style>
     @page { margin: 0; }
-    html, body { margin:0; padding:0; }
+    html, body { margin: 0; padding: 0; }
+    @font-face { font-family: "Montserrat"; font-weight: 400; src: url("{{ storage_path('fonts/Montserrat-Regular.ttf') }}") format("truetype"); }
+    @font-face { font-family: "Montserrat"; font-weight: 700; src: url("{{ storage_path('fonts/Montserrat-Bold.ttf') }}") format("truetype"); }
 
-    @font-face{
-      font-family: "Montserrat";
-      font-weight: 400;
-      src: url("{{ storage_path('fonts/Montserrat-Regular.ttf') }}") format("truetype");
-    }
-    @font-face{
-      font-family: "Montserrat";
-      font-weight: 700;
-      src: url("{{ storage_path('fonts/Montserrat-Bold.ttf') }}") format("truetype");
-    }
+    body { font-family: Montserrat, DejaVu Sans, sans-serif; font-size: 13px; line-height: 1.25; color: #111; }
+    .kotak { position: absolute; border: 1.4px solid #111; background: #fff; }
+    .kiri { left: 9mm; width: 42mm; }
+    .kanan { position: absolute; left: 67mm; width: 130mm; }
 
-    .page{
-      position: relative;
-      width: 210mm;
-      height: 297mm;
-      overflow: hidden;
-      font-family: Montserrat, DejaVu Sans, sans-serif;
-      font-size: 14px;
-      color:#111;
-    }
-
-    .bg{
-      position:absolute;
-      inset:0;
-      width:100%;
-      height:100%;
-      z-index:0;
-    }
-
-    /* ✅ area kanan (tabel) — menumpang area kosong page-003 */
-    .content{
-      position:absolute;
-      z-index:2;
-      left: 58mm;
-      top: 12mm;     /* ✅ dinaikkan agar catatan tidak kepotong */
-      width: 140mm;
-    }
-
-    table{
-      width:100%;
-      border-collapse: collapse;
-      table-layout: fixed;
-    }
-    th, td{
-      border: 1.2px solid #111;
-      padding: 4mm 4mm;
-      vertical-align: middle;
-      word-wrap: break-word;
-    }
-    th{
-      font-weight: 700;
-      text-align: center;
-    }
-
-    .lbl{
-      font-weight: 700;
-      width: 35%;
-    }
-    .val{
-      font-weight: 700;
-    }
-
-    .center{ text-align:center; }
-    .left{ text-align:left; }
-    .box-title{
-      font-weight: 700;
-      text-align:center;
-    }
-
-    /* ✅ QR: posisikan ke kotak sidebar */
-    .qrwrap{
-      position:absolute;
-      z-index:2;
-      left: 12mm;    /* ✅ adjust kiri/kanan */
-      top: 170mm;    /* ✅ adjust naik/turun */
-      width: 36mm;
-      height: 36mm;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      border: 1.2px solid #111;
-      background:#fff;
-    }
-    .qrwrap img{
-      width: 32mm;
-      height: 32mm;
-      object-fit: contain;
-      display:block;
-    }
-
-    /* QR FIXED POSITION */
-    .qrbox{
-    position:absolute;
-    z-index:10;
-
-    /* ⬇️ INI YANG DISESUAIKAN */
-    left: 17mm;     /* jarak dari kiri halaman */
-    top: 185mm;     /* jarak dari atas halaman */
-
-    width: 26mm;    /* ukuran kotak QR */
-    height: 26mm;
-
-    display:flex;
-    align-items:center;
-    justify-content:center;
-
-    background:#fff;
-    }
-
-    .qrbox img{
-    width:100%;
-    height:100%;
-    object-fit:contain;
-    }
-
-    /* ✅ Catatan: aman dari kepotong */
-    .note{
-      margin-top: 6mm;
-      border: 1.2px solid #111;
-    }
-    .note .head{
-      display:inline-block;
-      padding: 2mm 4mm;
-      border-right: 1.2px solid #111;
-      border-bottom: 1.2px solid #111;
-      font-weight: 700;
-      background:#fff;
-    }
-    .note .body{
-      padding: 4mm 4mm;
-      min-height: 16mm;
-      max-height: 24mm;
-      overflow: hidden;
-      font-weight: 700;
-      text-transform: uppercase;
-      line-height: 1.2;
-    }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { border: 1.4px solid #111; padding: 0 3.5mm; vertical-align: middle; word-wrap: break-word; }
+    th { font-weight: 700; text-align: center; }
+    .l { font-weight: 700; text-align: left; }
+    .c { text-align: center; }
+    .b { font-weight: 700; }
+    .judul { position: absolute; left: -61mm; top: 74.5mm; width: 162mm; height: 14mm; transform: rotate(-90deg); text-align: center; font-size: 53px; line-height: 14mm; font-weight: 700; letter-spacing: 5px; white-space: nowrap; }
+    .kecil { text-align: center; font-weight: 700; font-size: 11.5px; letter-spacing: 1.5px; }
   </style>
 </head>
 <body>
 @php
-  $nama     = data_get($payload,'student.name','-');
-  $kelas    = data_get($payload,'student.kelas_label','-');
-  $semester = data_get($payload,'semester.label','-');
-  $sekolah  = data_get($payload,'school.name','-');
-  $program  = data_get($payload,'course.title','-');
-
-  $hadir = data_get($payload,'attendance.summary.hadir','-');
-  $sakit = data_get($payload,'attendance.summary.sakit','-');
-  $izin  = data_get($payload,'attendance.summary.izin','-');
-  $alpha = data_get($payload,'attendance.summary.alpha','-');
-
-  $platform   = data_get($payload,'course.platform','-');
-  $kategori   = data_get($payload,'course.category','-');
-  $avgProject = data_get($payload,'scores.avg_project','-');
-  $logicCt    = data_get($payload,'scores.logic_ct','-');
-  $creativity = data_get($payload,'scores.creativity','-');
-
-  $note = (string) data_get($payload,'mentor_note.note','-');
-  $noteUpper = mb_strtoupper($note);
-
-  // ✅ auto-shrink catatan kalau panjang (biar muat box, tidak kepotong)
-  $len = mb_strlen($noteUpper);
-  $noteFont = $len > 140 ? 11.5 : ($len > 95 ? 12.5 : 14);
+  $v = fn ($k) => mb_strtoupper((string) data_get($payload, $k, '-'));
+  $skor = data_get($payload, 'scores.avg_project', '-');
+  $skor = is_numeric($skor) ? rtrim(rtrim(number_format((float) $skor, 2, ',', ''), '0'), ',') : $skor;
+  $catatan = data_get($payload, 'mentor_note.note') ?: '-';
+  $catatan = mb_strtoupper($catatan);
+  $n = mb_strlen($catatan);
+  // Long texts get a smaller font so the sheet always stays one page
+  $uk = fn ($t, $batas, $besar, $kecil) => mb_strlen($t) > $batas ? $kecil : $besar;
+  $gambar = fn ($f) => 'data:image/png;base64,'.base64_encode(file_get_contents(public_path("assets/img/rapor/{$f}.png")));
 @endphp
 
-<div class="page">
-  @if(!empty($backgroundDataUri))
-    <img class="bg" src="{{ $backgroundDataUri }}" alt="bg">
-  @else
-    <div style="position:absolute; left:0; top:0; width:50mm; height:297mm; background:#6C63FF;"></div>
-    <div style="position:absolute; left:6mm; top:20mm; width:38mm; color:#fff; font-weight:700; font-size:26px; line-height:1.15;">E-RAPOR<div style="font-size:12px; font-weight:400; margin-top:4mm;">{{ config('lms.nama_lembaga') }}</div></div>
-    @if(!empty($qrDataUri))<div style="position:absolute; left:14mm; top:182mm; width:32mm; height:32mm; background:#fff;"></div>@endif
-  @endif
-  @if(data_get($payload,'draft'))
-    <div style="position:absolute; z-index:11; left:58mm; top:276mm; width:140mm; text-align:center; color:#c0392b; font-weight:700; font-size:16px;">DRAF - BELUM DITERBITKAN</div>
-  @endif
+@if(data_get($payload, 'draft'))
+  <div style="position:absolute; left:67mm; top:4mm; width:130mm; text-align:center; color:#c0392b; font-weight:700;">DRAF - BELUM DITERBITKAN</div>
+@endif
 
-  {{-- QR di sidebar --}}
-    @if(!empty($qrDataUri))
-        <div class="qrbox">
-            <img src="{{ $qrDataUri }}" alt="QR Verify">
-        </div>
-    @endif
-
-    <div class="content">
-
-    {{-- DATA SISWA --}}
-    <table>
-      <tr>
-        <th colspan="3" class="box-title">DATA SISWA</th>
-      </tr>
-      <tr>
-        <td class="lbl">NAMA</td>
-        <td colspan="2" class="val left">{{ $nama }}</td>
-      </tr>
-      <tr>
-        <td class="lbl">KELAS</td>
-        <td class="val center">{{ $kelas }}</td>
-        <td class="val center">{{ $semester }}</td>
-      </tr>
-      <tr>
-        <td class="lbl">SEKOLAH</td>
-        <td colspan="2" class="val left">{{ $sekolah }}</td>
-      </tr>
-      <tr>
-        <td class="lbl">PROGRAM</td>
-        <td colspan="2" class="val left">{{ $program }}</td>
-      </tr>
-    </table>
-
-    {{-- spacer --}}
-    <div style="height:6mm"></div>
-
-    {{-- KEHADIRAN --}}
-    <table class="center">
-      <tr>
-        <th>HADIR</th>
-        <th>SAKIT</th>
-        <th>IZIN</th>
-        <th>ALPHA</th>
-      </tr>
-      <tr>
-        <td class="val">{{ $hadir }}</td>
-        <td class="val">{{ $sakit }}</td>
-        <td class="val">{{ $izin }}</td>
-        <td class="val">{{ $alpha }}</td>
-      </tr>
-    </table>
-
-    {{-- spacer --}}
-    <div style="height:6mm"></div>
-
-    {{-- DETAIL PEMBELAJARAN --}}
-    <table>
-      <tr>
-        <th colspan="2" class="box-title">DETAIL PEMBELAJARAN</th>
-      </tr>
-      <tr>
-        <td class="lbl">PLATFORM</td>
-        <td class="val center">{{ $platform }}</td>
-      </tr>
-      <tr>
-        <td class="lbl">KATEGORI</td>
-        <td class="val center">{{ $kategori }}</td>
-      </tr>
-      <tr>
-        <td class="lbl">NILAI RATA-RATA PROYEK DIGITAL</td>
-        <td class="val center">{{ $avgProject }}</td>
-      </tr>
-      <tr>
-        <td class="lbl">PEMAHAMAN LOGIKA ALGORITMA DAN COMPUTATIONAL THINKING</td>
-        <td class="val center">{{ $logicCt }}</td>
-      </tr>
-      <tr>
-        <td class="lbl">KREATIVITAS</td>
-        <td class="val center">{{ $creativity }}</td>
-      </tr>
-    </table>
-
-    {{-- CATATAN --}}
-    <div class="note">
-      <div class="head">CATATAN MENTOR</div>
-      <div class="body" style="font-size: {{ $noteFont }}px;">
-        {{ $noteUpper }}
-      </div>
-    </div>
-
-  </div>
+{{-- Left column --}}
+<div class="kotak kiri" style="top:12mm; height:163mm;"><div class="judul">RAPOR SISWA</div></div>
+<div class="kotak kiri" style="top:180mm; height:34mm;">
+  @if(!empty($qrDataUri))<img src="{{ $qrDataUri }}" alt="QR" style="position:absolute; left:7.5mm; top:3.5mm; width:27mm; height:27mm;">@endif
+</div>
+<div class="kotak kiri" style="top:219mm; height:67mm;">
+  <div class="kecil" style="margin-top:4mm;">REPORT BY:</div>
+  <img src="{{ $gambar('codingmu') }}" alt="CodingMu" style="position:absolute; left:3.5mm; top:10mm; width:35mm;">
+  <div class="kecil" style="position:absolute; top:32mm; left:0; width:42mm;">MEMBER OF :</div>
+  <img src="{{ $gambar('anagata') }}" alt="Anagata Academy" style="position:absolute; left:4mm; top:39mm; width:34mm;">
 </div>
 
+{{-- Right column --}}
+<div class="kanan" style="top:12mm;">
+  <table>
+    <colgroup><col style="width:33%"><col style="width:34%"><col style="width:33%"></colgroup>
+    <tr><th colspan="3" style="height:13mm;">DATA SISWA</th></tr>
+    <tr><td class="l" style="height:14mm;">NAMA</td><td colspan="2" class="b" style="font-size:{{ $uk($v('student.name'), 32, 13, 11) }}px;">{{ $v('student.name') }}</td></tr>
+    <tr><td class="l" style="height:18mm;">KELAS</td><td class="c" style="font-size:{{ $uk($v('student.kelas_label'), 14, 13, 11) }}px;">{{ $v('student.kelas_label') }}</td><td class="c">{{ $v('semester.label') }}</td></tr>
+    <tr><td class="l" style="height:14mm;">SEKOLAH</td><td colspan="2" style="font-size:{{ $uk($v('school.name'), 50, 13, 10) }}px;">{{ $v('school.name') }}</td></tr>
+    <tr><td class="l" style="height:18mm;">PROGRAM</td><td colspan="2" style="font-size:{{ $uk($v('course.title'), 50, 13, 10) }}px;">{{ $v('course.title') }}</td></tr>
+  </table>
+</div>
+
+<div class="kanan" style="top:95.5mm;">
+  <table class="c">
+    <tr><th style="height:15mm;">HADIR</th><th>SAKIT</th><th>IZIN</th><th>ALPHA</th></tr>
+    <tr>@foreach(['hadir', 'sakit', 'izin', 'alpha'] as $k)<td class="b c" style="height:18mm; font-size:15px;">{{ data_get($payload, 'attendance.summary.'.$k, '-') }}</td>@endforeach</tr>
+  </table>
+</div>
+
+<div class="kanan" style="top:135mm;">
+  <table>
+    <colgroup><col style="width:63%"><col style="width:37%"></colgroup>
+    <tr><th colspan="2" style="height:13mm;">DETAIL PEMBELAJARAN</th></tr>
+    @foreach([
+      ['PLATFORM', $v('course.platform'), 15], ['KATEGORI', $v('course.category'), 20], ['NILAI RATA-RATA PROYEK DIGITAL', $skor, 20],
+      ['PEMAHAMAN LOGIKA ALGORITMA DAN COMPUTATIONAL THINKING', $v('scores.logic_ct'), 26], ['KREATIVITAS', $v('scores.creativity'), 26],
+    ] as [$label, $isi, $tinggi])
+      <tr><td class="l" style="height:{{ $tinggi }}mm; font-size:14px;">{{ $label }}</td><td style="font-size:{{ $uk((string) $isi, 30, 14, 10) }}px;">{{ $isi }}</td></tr>
+    @endforeach
+  </table>
+</div>
+
+<div class="kotak" style="left:67mm; top:264mm; width:130mm; height:24mm; border-color:#999; overflow:hidden;">
+  <div style="padding:8mm 4mm 0; color:#0b4f4a; font-size:{{ $n > 260 ? 7.5 : ($n > 130 ? 9 : ($n > 80 ? 11 : 13)) }}px; line-height:1.2;">{{ $catatan }}</div>
+</div>
+<div class="kotak c b" style="left:72mm; top:258.5mm; width:46mm; height:11mm; line-height:1.15; font-size:12px;"><div style="margin-top:1.6mm;">CATATAN<br>MENTOR</div></div>
 </body>
 </html>

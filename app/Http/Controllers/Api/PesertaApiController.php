@@ -131,7 +131,22 @@ class PesertaApiController extends Controller
         // Same data the Blade peserta dashboard shows (PesertaController@index)
         $scratch = \App\Models\StudentScratchCredentials::where('user_id', $user->id)->first();
 
+        $rapor = Eraport::with('batch.course:id,nama_kelas')->where('user_id', $user->id)->where('status', 'PUBLISHED')->latest('published_at')->first();
+        $isi = $rapor ? app(\App\Http\Controllers\Admin\EraportBatchController::class)->isiTerbit($rapor) : [];
+
+        $sertif = Certificate::berlaku()->with('course:id,nama_kelas', 'activity:id,nama_kegiatan')->where('user_id', $user->id)
+            ->where('status', 'Diterbitkan')->latest('tanggal_terbit')->latest('id')->first();
+
         return response()->json([
+            'sertifikatTerbaru' => $sertif ? [
+                'id' => $sertif->id, 'nama' => $sertif->judul ?: $sertif->course?->nama_kelas ?? $sertif->activity?->nama_kegiatan ?? 'Sertifikat',
+                'kode' => $sertif->kode_sertifikat, 'tanggal' => $this->tgl($sertif->tanggal_terbit),
+                'level' => $sertif->isian['level'] ?? null, 'predikat' => $sertif->isian['predikat'] ?? null, 'pdf' => $sertif->sumber === 'sistem',
+            ] : null,
+            'rapor' => $rapor ? [
+                'id' => $rapor->id, 'nomor' => $rapor->report_number, 'kursus' => $rapor->batch?->course?->nama_kelas,
+                'semester' => $rapor->batch?->semester_label, 'terbit' => $rapor->published_at?->locale('id')->translatedFormat('d F Y'),
+            ] + \Illuminate\Support\Arr::only(self::lembarRapor($isi), ['avg_project_score', 'logic_predicate', 'creativity_predicate', 'hadir_count']) : null,
             'scratch' => $scratch ? [
                 'username' => $scratch->scratch_username,
                 'password' => $scratch->scratch_password,
@@ -284,11 +299,9 @@ class PesertaApiController extends Controller
                 'noRaport' => $r->report_number ?? '-',
                 'certification' => $course && in_array($course->id, $certCourses) ? 'Sertifikat Kompeten' : '-',
                 'duration' => $meetings ? ($meetings * 1.5).' Jam' : '-',
-                // Relative URLs (Blade routes, owner-checked): an absolute APP_URL would switch host and drop the session.
-                'pdfAvailable' => $r->pdf_path && Storage::disk('public')->exists($r->pdf_path),
+                'terbit' => $r->published_at?->locale('id')->translatedFormat('d F Y'),
+                'downloadUrl' => "/api/v1/peserta/eraport/{$r->id}/pdf",
                 'lampiranUrl' => \App\Models\EraportEntry::where('batch_id', $r->batch_id)->where('user_id', $r->user_id)->whereNotNull('lampiran_path')->exists() ? "/api/v1/peserta/eraport/{$r->id}/lampiran" : null,
-                'downloadUrl' => route('peserta.eraport.download', $r->id, false),
-                'viewUrl' => route('peserta.eraport.show', $r->id, false),
             ];
         })->values();
 
@@ -413,7 +426,7 @@ class PesertaApiController extends Controller
                 'raport' => isset($raports[$c->id]) ? [
                     'id' => $raports[$c->id]->id,
                     'noRaport' => $raports[$c->id]->report_number,
-                    'downloadUrl' => route('peserta.eraport.download', $raports[$c->id]->id, false),
+                    'downloadUrl' => "/api/v1/peserta/eraport/{$raports[$c->id]->id}/pdf",
                 ] : null,
             ];
         })->values()->all();
@@ -620,6 +633,46 @@ class PesertaApiController extends Controller
         return response()->json(['ok' => true, 'id' => $a->id, 'message' => 'Absensi berhasil disimpan.']);
     }
 
+    /** GET /api/v1/peserta/eraport/{eraport} : the rapor sheet, own and published only */
+    public function lihatRapor(Request $request, int $eraport): JsonResponse
+    {
+        $r = Eraport::with('batch.course')->where('user_id', $request->user()->id)->where('status', 'PUBLISHED')->findOrFail($eraport);
+        $ctrl = app(\App\Http\Controllers\Admin\EraportBatchController::class);
+        $isi = $ctrl->isiTerbit($r);
+
+        return response()->json([
+            'id' => $r->id, 'nomor' => $r->report_number, 'terbit' => $r->published_at?->locale('id')->translatedFormat('d F Y'),
+            'kursus' => $r->batch?->course?->nama_kelas,
+            'qr' => $ctrl->qrDataUri(data_get($isi, 'eraport.verify_url')),
+            'lembar' => self::lembarRapor($isi),
+        ]);
+    }
+
+    /** GET /api/v1/peserta/eraport/{eraport}/pdf */
+    public function pdfRapor(Request $request, int $eraport)
+    {
+        $r = Eraport::with('batch.course')->where('user_id', $request->user()->id)->where('status', 'PUBLISHED')->findOrFail($eraport);
+        $pdf = app(\App\Http\Controllers\Admin\EraportBatchController::class)->pdfTerbit($r);
+        abort_unless($pdf, 422, 'PDF rapor gagal dibuat. Coba lagi atau hubungi admin.');
+
+        return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="rapor-'.$r->report_number.'.pdf"']);
+    }
+
+    /** Values of the frozen rapor under the field names the sheet component uses. */
+    private static function lembarRapor(array $isi): array
+    {
+        $g = fn ($k) => ($v = data_get($isi, $k)) === '-' ? null : $v;
+
+        return [
+            'nama' => $g('student.name'), 'kelas_label' => $g('student.kelas_label'), 'semester' => $g('semester.label'),
+            'sekolah_label' => $g('school.name'), 'program_label' => $g('course.title'), 'platform' => $g('course.platform'), 'category' => $g('course.category'),
+            'hadir_count' => $g('attendance.summary.hadir'), 'sakit_count' => $g('attendance.summary.sakit'),
+            'izin_count' => $g('attendance.summary.izin'), 'alpha_count' => $g('attendance.summary.alpha'),
+            'avg_project_score' => $g('scores.avg_project'), 'logic_predicate' => $g('scores.logic_ct'), 'creativity_predicate' => $g('scores.creativity'),
+            'mentor_note' => $g('mentor_note.note'),
+        ];
+    }
+
     /** GET /api/v1/peserta/eraport/{eraport}/lampiran : PDF the admin attached, only once the rapor is out */
     public function lampiranRapor(Request $request, int $eraport)
     {
@@ -663,6 +716,8 @@ class PesertaApiController extends Controller
                 'nama' => $c->judul ?: $c->course?->nama_kelas ?? ($acts[$c->activities_id] ?? 'Sertifikat'),
                 'tipe' => $c->course_id ? 'Kursus' : 'Kegiatan',
                 'kode' => $c->kode_sertifikat ?? '-',
+                'level' => $c->isian['level'] ?? null,
+                'predikat' => $c->isian['predikat'] ?? null,
                 'tanggal' => $this->tgl($c->tanggal_terbit) ?? '-',
                 // certificates.status: 'Diterbitkan' | 'Belum Diterbitkan'
                 'status' => $issued ? 'DITERBITKAN' : ($c->revoked_at ? 'DICABUT' : 'BELUM DITERBITKAN'),

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\BuildsScoreRecap;
 use App\Http\Controllers\Api\Concerns\FormatsLms;
+use App\Http\Controllers\Api\Concerns\PresentsSubmission;
 use App\Http\Controllers\Api\Concerns\StoresAttendancePhoto;
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
@@ -33,7 +34,7 @@ use Illuminate\Support\Facades\DB;
  */
 class MentorApiController extends Controller
 {
-    use BuildsScoreRecap, FormatsLms, StoresAttendancePhoto;
+    use BuildsScoreRecap, FormatsLms, PresentsSubmission, StoresAttendancePhoto;
 
     private const GRADIENTS = [
         'from-blue-500 to-blue-600', 'from-purple-500 to-purple-600', 'from-orange-400 to-orange-500',
@@ -349,8 +350,8 @@ class MentorApiController extends Controller
                     'program_score' => $s['program'],
                     'design_score' => $s['design'],
                     'total_score' => round(($s['creativity'] + $s['program'] + $s['design']) / 3, 2),
-                    'feedback' => $s['feedback'] ?? null,
-                ]
+                    // Without the key the earlier comment stays
+                ] + (array_key_exists('feedback', $s) ? ['feedback' => $s['feedback']] : [])
             );
         }
 
@@ -750,8 +751,8 @@ class MentorApiController extends Controller
                     'tanggalKumpul' => $s->created_at?->format('d M Y'),
                     'status' => is_null($s->nilai) ? 'menunggu' : 'dinilai',
                     'nilai' => $s->nilai, 'feedback' => $s->feedback, 'progress' => 100,
-                    'files' => $s->file_submission ? [['id' => 1, 'name' => basename($s->file_submission), 'size' => '-', 'type' => pathinfo($s->file_submission, PATHINFO_EXTENSION), 'url' => $this->storageUrl($s->file_submission)]] : [],
-                    'link' => $s->link_scratch,
+                    'files' => $s->file_submission ? [['id' => 1, 'name' => basename($s->file_submission)]] : [],
+                    'assignmentId' => $s->assignment_id, 'userId' => $s->user_id, 'jawaban' => $this->presentJawaban($s),
                     'kategori' => 'Tugas Pertemuan '.($s->assignment?->meeting?->pertemuan ?? '-'),
                     'catatan' => $s->catatan ?? '',
                 ];
@@ -777,6 +778,16 @@ class MentorApiController extends Controller
         $submission->update($data);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** GET /api/v1/mentor/submissions/{submission}/file  (PDF and pictures inline, the rest as a download) */
+    public function submissionFile(Request $request, AssignmentSubmission $submission)
+    {
+        $courseId = $submission->assignment?->meeting?->course_id;
+        abort_unless($courseId, 404);
+        $this->ownCourse($request, $courseId);
+
+        return $this->jawabanFile($submission);
     }
 
     /** GET /api/v1/mentor/kegiatan  (activities the mentor is registered to + own attendance) */
@@ -877,7 +888,7 @@ class MentorApiController extends Controller
             'nilaiKreativitas' => $e->creativity_score, 'predikatKreativitas' => $e->creativity_predicate,
             'catatan' => $e->mentor_note,
             'hadir' => (int) $e->hadir_count, 'sakit' => (int) $e->sakit_count, 'izin' => (int) $e->izin_count, 'alpha' => (int) $e->alpha_count,
-            'status' => ! is_null($e->logic_score) && ! is_null($e->creativity_score) ? 'completed' : 'draft',
+            'status' => ! is_null($e->logic_score ?? $e->logic_predicate) && ! is_null($e->creativity_score ?? $e->creativity_predicate) ? 'completed' : 'draft',
             'locked' => (bool) $e->locked_at,
         ]))->values();
 

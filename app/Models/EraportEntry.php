@@ -15,6 +15,9 @@ class EraportEntry extends Model
         'batch_id',
         'user_id',
         'mentor_id',
+        'kelas_label',
+        'sekolah_label',
+        'program_label',
         'platform',
         'category',
         'avg_project_score',
@@ -81,6 +84,12 @@ class EraportEntry extends Model
     }
 
     // Helper
+    /** Program line of the rapor sheet, e.g. "Ekstrakurikuler CodingMu"; without a program the course name. */
+    public static function programKursus(?Course $course): ?string
+    {
+        return $course?->program ? $course->program->nama_program.' CodingMu' : $course?->nama_kelas;
+    }
+
     public static function predikat($score): ?string
     {
         if ($score === null || $score === '') {

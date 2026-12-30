@@ -5,15 +5,19 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Activity;
 use App\Models\Certificate;
+use App\Models\CertificateTemplate;
 use App\Models\Course;
+use App\Models\EraportEntry;
 use App\Models\User;
 use App\Services\KelayakanService;
 use App\Services\SertifikatService;
 use App\Support\Tabel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /** Admin: Kelola Sertifikat (recipients, issue, revoke, re-issue, preview). */
 class SertifikatAdminController extends Controller
@@ -25,11 +29,12 @@ class SertifikatAdminController extends Controller
         'max' => ':attribute maksimal :max karakter.', 'user_ids.required' => 'Pilih minimal satu peserta.',
         'user_ids.max' => 'Maksimal 200 peserta sekali terbit.', 'required_without' => 'Pilih kursus atau kegiatan.',
         'kode_sertifikat.unique' => 'Kode sertifikat sudah dipakai.', 'khusus.*.kode.unique' => 'Kode sertifikat :input sudah dipakai.', 'khusus.*.kode.distinct' => 'Kode sertifikat :input dipakai lebih dari sekali.',
-        'regex' => 'Kode sertifikat hanya huruf, angka, spasi, titik, "/", "_" dan "-".',
+        'tahun_ajaran.regex' => 'Tahun ajaran ditulis seperti 2026/2027.', 'regex' => 'Kode sertifikat hanya huruf, angka, spasi, titik, "/", "_" dan "-".',
     ];
 
     private const LABEL = ['tanggal_terbit' => 'Tanggal terbit', 'penandatangan' => 'Nama penandatangan', 'jabatan_penandatangan' => 'Jabatan',
-        'judul' => 'Judul', 'nama_penerima' => 'Nama penerima', 'alasan' => 'Alasan', 'course_id' => 'Kursus', 'activities_id' => 'Kegiatan', 'template_id' => 'Template', 'kode_sertifikat' => 'Kode sertifikat'];
+        'judul' => 'Judul', 'nama_penerima' => 'Nama penerima', 'alasan' => 'Alasan', 'course_id' => 'Kursus', 'activities_id' => 'Kegiatan', 'template_id' => 'Template', 'kode_sertifikat' => 'Kode sertifikat',
+        'level' => 'Level', 'predikat' => 'Predikat', 'sekolah' => 'Sekolah', 'khusus.*.predikat' => 'Predikat', 'khusus.*.sekolah' => 'Sekolah'];
 
     private function metadata(): array
     {
@@ -39,6 +44,8 @@ class SertifikatAdminController extends Controller
             'penandatangan' => ['required', 'string', 'max:150'],
             'jabatan_penandatangan' => ['nullable', 'string', 'max:150'],
             'template_id' => ['nullable', 'integer', 'exists:certificate_templates,id'],
+            'level' => ['nullable', 'string', 'max:60'], 'predikat' => ['nullable', 'string', 'max:40'], 'sekolah' => ['nullable', 'string', 'max:160'],
+            'tahun_ajaran' => ['nullable', 'regex:/^\d{4}\/\d{4}$/'],
         ];
     }
 
@@ -46,6 +53,20 @@ class SertifikatAdminController extends Controller
     private function kode(?int $id = null): array
     {
         return ['string', 'max:100', 'regex:/^[A-Za-z0-9][A-Za-z0-9 .\/_-]*$/', Rule::unique('certificates', 'kode_sertifikat')->ignore($id)];
+    }
+
+    /** A text the template prints must be filled, otherwise the certificate comes out with a gap. @param array $isi printed value per key */
+    private function pastikanLengkap(?int $templateId, array $isi, string $awalan = ''): array
+    {
+        $t = $templateId ? CertificateTemplate::find($templateId) : null;
+        $kurang = [];
+        foreach ($t ? $isi : [] as $k => $v) {
+            if (trim((string) $v) === '' && $t->memakai('{{'.$k.'}}')) {
+                $kurang[$awalan.$k] = [self::LABEL[$k] ?? 'Tahun ajaran'];
+            }
+        }
+
+        return array_map(fn ($l) => ["{$l[0]} wajib diisi untuk template ini."], $kurang);
     }
 
     private function row(Certificate $c): array
@@ -60,6 +81,7 @@ class SertifikatAdminController extends Controller
             'judul' => $c->judul, 'tipe' => $c->course_id ? 'Kursus' : 'Kegiatan', 'courseId' => $c->course_id,
             'kode' => $c->kode_sertifikat, 'tanggal' => $c->tanggal_terbit?->toDateString(),
             'penandatangan' => $c->penandatangan, 'jabatan' => $c->jabatan_penandatangan, 'templateId' => $c->template_id,
+            'isian' => (object) ($c->isian ?? []),
             'sumber' => $sistem ? 'sistem' : 'manual',
             'status' => $c->revoked_at ? 'Dicabut' : $c->status,
             'dicabut' => $c->revoked_at?->toDateString(), 'alasanCabut' => $c->revoke_reason,
@@ -114,9 +136,11 @@ class SertifikatAdminController extends Controller
         $last = Certificate::where('sumber', 'sistem')->latest('id')->first();
 
         return response()->json([
-            'kursus' => Course::orderBy('nama_kelas')->get(['id', 'nama_kelas'])->map(fn ($c) => ['value' => $c->id, 'label' => $c->nama_kelas]),
+            'kursus' => Course::with('program:id,nama_program')->orderBy('nama_kelas')->get(['id', 'nama_kelas', 'program_id'])->map(fn ($c) => ['value' => $c->id, 'label' => $c->nama_kelas, 'program' => $c->program?->nama_program]),
             'kegiatan' => Activity::orderByDesc('waktu_mulai')->get(['id', 'nama_kegiatan'])->map(fn ($a) => ['value' => $a->id, 'label' => $a->nama_kegiatan]),
             'terakhir' => ['penandatangan' => $last?->penandatangan, 'jabatan_penandatangan' => $last?->jabatan_penandatangan],
+            'saran' => ['level' => Certificate::whereNotNull('isian')->latest('id')->limit(300)->get(['id', 'isian'])->pluck('isian.level')
+                ->prepend('NOVICE PROGRAMMER')->filter()->unique()->values()],
             'batas' => KelayakanService::batas(),
         ]);
     }
@@ -133,9 +157,14 @@ class SertifikatAdminController extends Controller
         $punya = Certificate::berlaku()->where($course ? 'course_id' : 'activities_id', $course ?: $d['activities_id'])->pluck('kode_sertifikat', 'user_id');
         $layak = $course ? $kelayakan->kursus($course, $users->pluck('id')) : collect();
 
+        // Suggested predikat: the project score of the newest rapor, otherwise the average of the mentor's scores
+        $rapor = $course ? EraportEntry::whereHas('batch', fn ($b) => $b->where('course_id', $course))->whereIn('user_id', $users->pluck('id'))
+            ->whereNotNull('avg_project_score')->orderBy('id')->pluck('avg_project_score', 'user_id') : collect();
+
         return response()->json($users->map(fn ($u) => [
             'id' => $u->id, 'nama' => $u->name, 'sekolah' => $u->sekolah?->nama_sekolah,
             'kelayakan' => $layak[$u->id] ?? null, 'sertifikat' => $punya[$u->id] ?? null,
+            'predikat' => EraportEntry::predikat($rapor[$u->id] ?? $layak[$u->id]['nilai'] ?? null),
         ])->values());
     }
 
@@ -148,12 +177,24 @@ class SertifikatAdminController extends Controller
             'user_ids' => ['required', 'array', 'min:1', 'max:200'],
             'user_ids.*' => ['integer'],
             'khusus' => ['nullable', 'array'], 'khusus.*.nama' => ['nullable', 'string', 'max:255'], 'khusus.*.kode' => ['nullable', 'distinct:ignore_case', ...$this->kode()],
+            'khusus.*.predikat' => ['nullable', 'string', 'max:40'], 'khusus.*.sekolah' => ['nullable', 'string', 'max:160'],
         ], self::PESAN, self::LABEL);
 
         // Only participants of that course / activity can receive its certificate
-        $peserta = collect($this->kandidat($request, app(KelayakanService::class))->getData(true))->pluck('id');
-        if (collect($d['user_ids'])->diff($peserta)->isNotEmpty()) {
+        $peserta = collect($this->kandidat($request, app(KelayakanService::class))->getData(true))->keyBy('id');
+        if (collect($d['user_ids'])->diff($peserta->keys())->isNotEmpty()) {
             return response()->json(['message' => 'Ada peserta yang tidak terdaftar di kursus/kegiatan ini. Muat ulang halaman.'], 422);
+        }
+        $kurang = $this->pastikanLengkap($d['template_id'] ?? null, ['level' => $d['level'] ?? '', 'tahun_ajaran' => $d['tahun_ajaran'] ?? '']);
+        foreach ($d['user_ids'] as $id) {
+            if (! $peserta[$id]['sertifikat']) {
+                $k = $d['khusus'][$id] ?? [];
+                $kurang += $this->pastikanLengkap($d['template_id'] ?? null, ['predikat' => ($k['predikat'] ?? '') ?: ($d['predikat'] ?? ''),
+                    'sekolah' => ($k['sekolah'] ?? '') ?: ($d['sekolah'] ?? '') ?: $peserta[$id]['sekolah']], "khusus.{$id}.");
+            }
+        }
+        if ($kurang) {
+            throw ValidationException::withMessages($kurang);
         }
         $r = $this->sertifikat->terbitkan($d, $request->user()->id);
         $n = count($r['dibuat']);
@@ -174,7 +215,11 @@ class SertifikatAdminController extends Controller
             return response()->json(['message' => $c->revoked_at ? 'Sertifikat sudah dicabut dan tidak bisa diubah.' : 'Sertifikat unggahan diubah lewat tab Unggahan manual.'], 422);
         }
         $d = $request->validate(['nama_penerima' => ['required', 'string', 'max:255'], 'judul' => ['required', 'string', 'max:255'], 'kode_sertifikat' => ['sometimes', 'required', ...$this->kode($id)]] + $this->metadata(), self::PESAN, self::LABEL);
-        $c->forceFill($d)->save();
+        $isian = SertifikatService::isian($d + ($c->isian ?? []));
+        if ($kurang = $this->pastikanLengkap($d['template_id'] ?? null, array_merge(['level' => '', 'predikat' => '', 'tahun_ajaran' => ''], $isian ?? []))) {
+            throw ValidationException::withMessages($kurang);
+        }
+        $c->forceFill(Arr::except($d, SertifikatService::ISIAN) + ['isian' => $isian])->save();
 
         return response()->json(['ok' => true, 'message' => 'Sertifikat diperbarui.', 'row' => $this->row($c->refresh())]);
     }
@@ -197,7 +242,11 @@ class SertifikatAdminController extends Controller
     {
         $c = Certificate::findOrFail($id);
         $d = $request->validate($this->metadata() + ['nama_penerima' => ['nullable', 'string', 'max:255'], 'alasan' => ['nullable', 'string', 'max:500']], self::PESAN, self::LABEL);
-        $baru = $this->sertifikat->terbitUlang($c, array_filter($d, fn ($v) => $v !== null), $request->user()->id);
+        $d = array_filter($d, fn ($v) => $v !== null);
+        if ($kurang = $this->pastikanLengkap($d['template_id'] ?? $c->template_id, array_merge(['level' => '', 'predikat' => '', 'tahun_ajaran' => ''], $c->isian ?? [], Arr::only($d, SertifikatService::ISIAN)))) {
+            throw ValidationException::withMessages($kurang);
+        }
+        $baru = $this->sertifikat->terbitUlang($c, $d, $request->user()->id);
 
         return response()->json(['ok' => true, 'message' => "Sertifikat baru {$baru->kode_sertifikat} menggantikan {$c->kode_sertifikat}.", 'row' => $this->row($baru)], 201);
     }
@@ -219,7 +268,8 @@ class SertifikatAdminController extends Controller
         $d = $request->validate(['course_id' => 'nullable|integer', 'nama_penerima' => 'nullable|string|max:255', 'kode_sertifikat' => 'nullable|string|max:100'] + $this->metadata(), self::PESAN, self::LABEL);
         $judul = ($d['judul'] ?? null) ?: Course::find($d['course_id'] ?? 0)?->nama_kelas;
         $c = (new Certificate)->forceFill(['nama_penerima' => 'Nama Peserta', 'kode_sertifikat' => 'CONTOH', 'verify_token' => null, 'course_id' => null]);
-        $c->forceFill(array_filter($d) + ['judul' => $judul]);
+        $isian = ($d + ['level' => 'LEVEL', 'predikat' => 'PREDIKAT', 'tahun_ajaran' => '2026/2027']);
+        $c->forceFill(array_filter(Arr::except($d, SertifikatService::ISIAN)) + ['judul' => $judul, 'isian' => SertifikatService::isian($isian)]);
 
         return self::pdf($this->sertifikat->pdf($c), 'contoh-sertifikat.pdf', false);
     }

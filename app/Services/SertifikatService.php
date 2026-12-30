@@ -9,8 +9,8 @@ use App\Models\Course;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
@@ -22,6 +22,24 @@ class SertifikatService
         '{{nama_siswa}}' => 'Nama penerima', '{{kode_sertifikat}}' => 'Kode sertifikat', '{{kursus}}' => 'Kursus / judul',
         '{{tanggal}}' => 'Tanggal terbit', '{{periode}}' => 'Periode kursus', '{{sekolah}}' => 'Sekolah siswa',
         '{{penandatangan}}' => 'Penandatangan', '{{jabatan}}' => 'Jabatan penandatangan',
+        '{{level}}' => 'Level / gelar', '{{predikat}}' => 'Predikat', '{{tahun_ajaran}}' => 'Tahun ajaran',
+    ];
+
+    /** Extra printed texts, kept together in certificates.isian */
+    public const ISIAN = ['level', 'predikat', 'tahun_ajaran', 'sekolah'];
+
+    /**
+     * line-height for dompdf, which multiplies it by the height of the font. With these values a line is
+     * 1.2 em and the letters stand 0.96 em below the top, as in the browser. Montserrat keeps the
+     * older 1.2: templates were laid out with it. PratinjauSertifikat.jsx draws the same positions.
+     */
+    private const TINGGI_BARIS = ['Montserrat' => 1.2, 'Poppins' => 0.7273, 'Parisienne' => 0.8004];
+
+    /** Letters a template may use => files in storage/fonts: regular, bold, italic, bold italic (also listed in installed-fonts.json) */
+    public const HURUF = [
+        'Montserrat' => ['Montserrat-Regular', 'Montserrat-Bold', 'Montserrat-Italic', 'Montserrat-BoldItalic'],
+        'Poppins' => ['Poppins-Regular', 'Poppins-Bold', 'Poppins-Italic', 'Poppins-BoldItalic'],
+        'Parisienne' => ['Parisienne-Regular', 'Parisienne-Regular', 'Parisienne-Regular', 'Parisienne-Regular'],
     ];
 
     /**
@@ -29,7 +47,8 @@ class SertifikatService
      * one is skipped, never given a second.
      *
      * @param  array  $d  course_id|activities_id, user_ids, tanggal_terbit, penandatangan, jabatan_penandatangan, judul?,
-     *                    template_id?, khusus? [user_id => [nama?, kode?]]
+     *                    template_id?, level?, tahun_ajaran?, predikat?, sekolah?,
+     *                    khusus? [user_id => [nama?, kode?, predikat?, sekolah?]]
      * @return array{dibuat:Certificate[], dilewati:array}
      */
     public function terbitkan(array $d, int $adminId): array
@@ -52,7 +71,7 @@ class SertifikatService
                     continue;
                 }
                 $k = $d['khusus'][$u->id] ?? [];
-                $dibuat[] = $this->buat(['nama_penerima' => trim($k['nama'] ?? '') ?: $u->name] + $d, $u->id, $judul, trim($k['kode'] ?? '') ?: $nomor(), $adminId);
+                $dibuat[] = $this->buat(['nama_penerima' => trim($k['nama'] ?? '') ?: $u->name] + array_filter(Arr::only($k, self::ISIAN)) + $d, $u->id, $judul, trim($k['kode'] ?? '') ?: $nomor(), $adminId);
             }
 
             return compact('dibuat', 'dilewati');
@@ -80,7 +99,7 @@ class SertifikatService
             }
             $judul = ($d['judul'] ?? null) ?: ($lama->judul ?: ($lama->course?->nama_kelas ?? $lama->activity?->nama_kegiatan ?? 'Sertifikat'));
 
-            return $this->buat($d + $ref + ['nama_penerima' => $lama->nama_penerima ?: $lama->user?->name, 'template_id' => $lama->template_id, 'replaces_id' => $lama->id],
+            return $this->buat($d + $ref + ($lama->isian ?? []) + ['nama_penerima' => $lama->nama_penerima ?: $lama->user?->name, 'template_id' => $lama->template_id, 'replaces_id' => $lama->id],
                 $lama->user_id, $judul, $nomor(), $adminId);
         }, 3);
     }
@@ -108,12 +127,19 @@ class SertifikatService
             'penandatangan' => $d['penandatangan'],
             'jabatan_penandatangan' => $d['jabatan_penandatangan'] ?? null,
             'template_id' => $d['template_id'] ?? null,
+            'isian' => self::isian($d),
             'sumber' => 'sistem',
             'issued_by' => $adminId,
             'replaces_id' => $d['replaces_id'] ?? null,
         ])->save();
 
         return $c;
+    }
+
+    /** The filled extra texts of the input, null when there are none. */
+    public static function isian(array $d): ?array
+    {
+        return array_filter(array_map(fn ($v) => trim((string) $v), Arr::only($d, self::ISIAN)), fn ($v) => $v !== '') ?: null;
     }
 
     /** Creates the year's counter before the transaction: doing it inside lets two first-time issuers deadlock. */
@@ -166,13 +192,15 @@ class SertifikatService
     {
         $tgl = fn ($v) => $v ? Carbon::parse($v)->locale('id')->translatedFormat('j F Y') : '';
         $k = $c->course;
-        $sekolah = $c->user_id ? ($c->user?->sekolah?->nama_sekolah ?? '') : 'Nama Sekolah';
+        $isi = $c->isian ?? [];
+        $sekolah = $isi['sekolah'] ?? ($c->user_id ? ($c->user?->sekolah?->nama_sekolah ?? '') : 'Nama Sekolah');
 
         return [
             '{{nama_siswa}}' => $c->nama_penerima ?: (string) $c->user?->name, '{{kode_sertifikat}}' => (string) $c->kode_sertifikat,
             '{{kursus}}' => $c->judul ?: (string) ($k?->nama_kelas ?? $c->activity?->nama_kegiatan), '{{tanggal}}' => $tgl($c->tanggal_terbit),
             '{{periode}}' => $k ? $tgl($k->waktu_mulai).' - '.$tgl($k->waktu_akhir) : $tgl($c->tanggal_terbit), '{{sekolah}}' => $sekolah,
             '{{penandatangan}}' => (string) $c->penandatangan, '{{jabatan}}' => (string) $c->jabatan_penandatangan,
+            '{{level}}' => $isi['level'] ?? '', '{{predikat}}' => $isi['predikat'] ?? '', '{{tahun_ajaran}}' => $isi['tahun_ajaran'] ?? '',
         ];
     }
 
@@ -180,10 +208,13 @@ class SertifikatService
     {
         [$lebar, $tinggi] = $t->orientasi === 'portrait' ? [210, 297] : [297, 210];
         $nilai = $this->nilai($c);
-        $latar = Storage::disk('local')->get($t->background_path);
+        $latar = $t->gambarLatar();
         abort_if($latar === null, 404, 'Gambar latar template tidak ditemukan di server. Unggah ulang di tab Template.');
         $elemen = array_map(function ($f) use ($nilai, $lebar, $tinggi) {
             $f['teks'] = trim(strtr((string) ($f['teks'] ?? ''), $nilai));
+            $f['huruf'] = isset(self::HURUF[$f['huruf'] ?? '']) ? $f['huruf'] : 'Montserrat';
+            $f['baris'] = self::TINGGI_BARIS[$f['huruf']];
+            $f['miring'] = (bool) ($f['miring'] ?? false);
             [$f['x'], $f['y'], $f['w']] = [$f['x'] * $lebar / 100, $f['y'] * $tinggi / 100, $f['w'] * $lebar / 100];
             if ($f['jenis'] === 'teks' && $f['sebaris']) {
                 $f = self::muatkan($f);
@@ -200,7 +231,7 @@ class SertifikatService
     /** A long name gets smaller letters instead of running out of its box. */
     private static function muatkan(array $f): array
     {
-        $b = imagettfbbox($f['ukuran'], 0, storage_path('fonts/Montserrat-'.($f['tebal'] ? 'Bold' : 'Regular').'.ttf'), $f['teks']);
+        $b = imagettfbbox($f['ukuran'], 0, storage_path('fonts/'.self::HURUF[$f['huruf']][($f['tebal'] ? 1 : 0) + ($f['miring'] ? 2 : 0)].'.ttf'), $f['teks']);
         // GD measures at 96 dpi: pixels * 0.75 = points
         $lebar = ($b[2] - $b[0]) * 0.75 + mb_strlen($f['teks']) * $f['spasi'];
         $muat = $f['w'] / 25.4 * 72 * 0.98;

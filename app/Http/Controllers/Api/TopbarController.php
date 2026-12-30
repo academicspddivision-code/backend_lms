@@ -283,16 +283,16 @@ class TopbarController extends Controller
         $graded = DB::table('assignment_submissions')->join('assignments', 'assignments.id', '=', 'assignment_submissions.assignment_id')
             ->where('assignment_submissions.user_id', $user->id)->whereNotNull('assignment_submissions.nilai')
             ->where('assignment_submissions.updated_at', '>=', $since)
-            ->get(['assignment_submissions.id', 'assignment_submissions.nilai', 'assignment_submissions.updated_at', 'assignments.judul'])
+            ->get(['assignment_submissions.id', 'assignment_submissions.nilai', 'assignment_submissions.feedback', 'assignment_submissions.updated_at', 'assignments.judul'])
             ->map(fn ($s) => $this->item("graded:{$s->id}", 'nilai', 'Tugas dinilai: '.$s->judul,
-                'Nilai Anda: '.$s->nilai, $s->updated_at, 'materi-tugas'));
+                'Nilai Anda: '.$s->nilai.$this->komentar($s->feedback), $s->updated_at, 'materi-tugas'));
 
         $scores = DB::table('scores')->join('meetings', 'meetings.id', '=', 'scores.meeting_id')
             ->where('scores.peserta_id', $user->id)->whereNull('scores.deleted_at')
             ->where('scores.created_at', '>=', $since)
-            ->get(['scores.id', 'scores.total_score', 'scores.created_at', 'meetings.pertemuan', 'meetings.judul'])
+            ->get(['scores.id', 'scores.total_score', 'scores.feedback', 'scores.created_at', 'meetings.pertemuan', 'meetings.judul'])
             ->map(fn ($s) => $this->item("score:{$s->id}", 'nilai', "Nilai pertemuan {$s->pertemuan} masuk",
-                "{$s->judul} · total {$s->total_score}", $s->created_at, 'e-raport'));
+                "{$s->judul} · total {$s->total_score}".$this->komentar($s->feedback), $s->created_at, 'materi-tugas'));
 
         $certs = DB::table('certificates')->where('user_id', $user->id)->where('status', 'Diterbitkan')
             ->where('updated_at', '>=', now()->subDays(60))
@@ -308,6 +308,12 @@ class TopbarController extends Controller
 
         return $meetings->concat($deadlines)->concat($graded)->concat($scores)
             ->concat($certs)->concat($eraports)->concat($this->helpdeskItems($user));
+    }
+
+    /** Start of the mentor's comment, for one line of a notification. */
+    private function komentar(?string $teks): string
+    {
+        return trim((string) $teks) === '' ? '' : ' · "'.\Illuminate\Support\Str::limit(trim(preg_replace('/\s+/u', ' ', $teks)), 80).'"';
     }
 
     private function mentorFeed($user): Collection

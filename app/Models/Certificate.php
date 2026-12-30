@@ -23,6 +23,7 @@ class Certificate extends Model
     protected $casts = [
         'tanggal_terbit' => 'date',
         'revoked_at' => 'datetime',
+        'isian' => 'array',
     ];
 
     /** Not revoked (issued or still in progress). */
