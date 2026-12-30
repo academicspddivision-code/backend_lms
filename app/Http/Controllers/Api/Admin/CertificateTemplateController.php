@@ -9,14 +9,15 @@ use App\Services\SertifikatService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Admin: certificate templates. The background often carries a signature, so it is kept on the
- * private disk and only served to admins.
+ * Admin: certificate templates. The background often carries a signature, so it is kept in the
+ * database and only served to admins.
  */
 class CertificateTemplateController extends Controller
 {
@@ -67,7 +68,7 @@ class CertificateTemplateController extends Controller
     }
 
     /** Decodes and re-encodes the picture, so only pixels are stored and the PDF stays small. */
-    private function simpanLatar(UploadedFile $f): array
+    private function olahLatar(UploadedFile $f): array
     {
         $info = @getimagesize($f->getRealPath());
         $gagal = fn ($m) => throw ValidationException::withMessages(['background' => [$m]]);
@@ -89,20 +90,26 @@ class CertificateTemplateController extends Controller
         imagecopyresampled($out, $src, 0, 0, 0, 0, imagesx($out), imagesy($out), $w, $h);
         ob_start();
         imagejpeg($out, null, 90);
-        $path = 'sertifikat-template/'.Str::random(40).'.jpg';
-        Storage::disk('local')->put($path, ob_get_clean());
 
-        return ['background_path' => $path, 'orientasi' => $w >= $h ? 'landscape' : 'portrait'];
+        // background_path only tells pictures apart; the bytes go to the database
+        return [(string) ob_get_clean(), ['background_path' => 'sertifikat-template/'.Str::random(40).'.jpg', 'orientasi' => $w >= $h ? 'landscape' : 'portrait']];
     }
 
     private function simpan(CertificateTemplate $t, Request $request, array $d): CertificateTemplate
     {
         $lama = $t->background_path;
         $t->fill(['nama' => $d['nama'], 'fields' => array_values($d['fields']), 'is_active' => $d['aktif'] ?? true]);
+        $jpeg = null;
         if ($request->hasFile('background')) {
-            $t->fill($this->simpanLatar($request->file('background')));
+            [$jpeg, $info] = $this->olahLatar($request->file('background'));
+            $t->fill($info);
         }
-        $t->save();
+        DB::transaction(function () use ($t, $jpeg) {
+            $t->save();
+            if ($jpeg !== null) {
+                $t->simpanGambar($jpeg);
+            }
+        });
         if ($lama && $lama !== $t->background_path) {
             Storage::disk('local')->delete($lama);
         }
